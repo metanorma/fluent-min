@@ -20,6 +20,8 @@ jobs:
       - run: ruby tools/gen_vectors.rb
       - name: Upstream conformance against the manifest
         run: ruby tools/run_conformance.rb
+      - name: Upstream resolution conformance (fluent-rs behavior fixtures)
+        run: ruby tools/run_behavior.rb
 
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,
