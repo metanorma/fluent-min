@@ -1,5 +1,5 @@
 /**
- * fluent-min: minimal Fluent (FTL) engine for Metanorma (TypeScript
+ * rhoella: minimal Fluent (FTL) engine for Metanorma (TypeScript
  * port; wasm-ready — no platform APIs in the engine core).
  *
  * Conformance contract: testsuite/ in the repository root — the Ruby

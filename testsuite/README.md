@@ -1,4 +1,4 @@
-# fluent-min testsuite — the single source of truth
+# rhoella testsuite — the single source of truth
 
 Every fluent library in the Metanorma fleet runs THIS suite and no
 other. No runtime may keep private fixtures: a test that matters goes
@@ -15,7 +15,7 @@ into this suite or it does not exist.
    part of Fluent's parser contract.
 2. **`manifest.json`** — the conformance contract for THIS engine
    against the upstream suite: per fixture, the upstream entry counts
-   (valid/junk), whether fluent-min accepts or rejects the whole file,
+   (valid/junk), whether rhoella accepts or rejects the whole file,
    and the status:
    - `conformant` — we match the upstream validity boundary
    - `gap` — upstream fully valid, we reject: a parser gap to close
