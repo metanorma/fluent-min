@@ -21,6 +21,14 @@ module FluentMin
   # Fluent semantics preserved: a missing variable renders as its own
   # literal `{ name }` (soft fallback); message references resolve with
   # the same variable bag; resolution depth is bounded and cycles raise.
+  # Formats a raw pattern string directly: parses it as a Fluent
+  # pattern and resolves it against the variable bag. The entry point
+  # for hosts whose catalogs live outside FTL resources (e.g. label
+  # vocabularies carrying message values).
+  def self.format(pattern, vars = {})
+    Formatter.new({}, vars).format_pattern(Parser.pattern_of(pattern), 0)
+  end
+
   class Bundle
     MAX_DEPTH = 5
 
