@@ -2,7 +2,7 @@
 
 # Generates the expected-resolution vectors from the Ruby reference
 # (the arbiter). Usage: ruby tools/gen_vectors.rb  — writes
-# vectors/expected/core.json and vectors/expected/errors.json.
+# testsuite/semantics/expected/core.json and testsuite/semantics/expected/errors.json.
 
 require "json"
 require_relative "../reference/ruby/fluent_min"
@@ -26,11 +26,11 @@ CORE_CASES = [
 ].freeze
 
 ERROR_CASES = [
-  ["unknown-message", "vectors/resources/core.ftl", "unknown-message"],
-  ["cycle-a", "vectors/resources/cycle.ftl", "cycle-a"],
-  ["cycle-b", "vectors/resources/cycle.ftl", "cycle-b"],
-  ["too-deep", "vectors/resources/depth.ftl", "deep1"],
-  ["select-without-default", "vectors/resources/select-no-default.ftl", "bad-select"],
+  ["unknown-message", "testsuite/semantics/resources/core.ftl", "unknown-message"],
+  ["cycle-a", "testsuite/semantics/resources/cycle.ftl", "cycle-a"],
+  ["cycle-b", "testsuite/semantics/resources/cycle.ftl", "cycle-b"],
+  ["too-deep", "testsuite/semantics/resources/depth.ftl", "deep1"],
+  ["select-without-default", "testsuite/semantics/resources/select-no-default.ftl", "bad-select"],
 ].freeze
 
 def format_or_error(resource, id, vars)
@@ -43,12 +43,12 @@ def format_or_error(resource, id, vars)
 end
 
 core = CORE_CASES.to_h do |case_id, message_id, vars|
-  [case_id, format_or_error("vectors/resources/core.ftl", message_id, vars)]
+  [case_id, format_or_error("testsuite/semantics/resources/core.ftl", message_id, vars)]
 end
-File.write("vectors/expected/core.json", JSON.pretty_generate(core))
+File.write("testsuite/semantics/expected/core.json", JSON.pretty_generate(core))
 
 errors = ERROR_CASES.to_h do |case_id, resource, message_id|
   [case_id, format_or_error(resource, message_id, {})]
 end
-File.write("vectors/expected/errors.json", JSON.pretty_generate(errors))
+File.write("testsuite/semantics/expected/errors.json", JSON.pretty_generate(errors))
 warn "vectors written"

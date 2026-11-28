@@ -152,7 +152,7 @@ def parse(source: str) -> list[Message]:
     messages: list[Message] = []
     current: Message | None = None
     indents: list[str] = []
-    for line in source.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+    for line in re.split(r"\r\n|\r|\n", source):
         match = ID_LINE.match(line)
         if match:
             if current:

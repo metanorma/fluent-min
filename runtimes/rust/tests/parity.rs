@@ -38,22 +38,22 @@ fn run(resource: &str, expected: &serde_json::Value) {
 fn parity() {
     let mut total = 0;
     let core: serde_json::Map<String, serde_json::Value> = serde_json::from_str(
-        &std::fs::read_to_string(format!("{ROOT}/vectors/expected/core.json")).expect("vectors"),
+        &std::fs::read_to_string(format!("{ROOT}/testsuite/semantics/expected/core.json")).expect("vectors"),
     )
     .expect("parse");
     for expected in core.values() {
-        run("vectors/resources/core.ftl", expected);
+        run("testsuite/semantics/resources/core.ftl", expected);
         total += 1;
     }
     let resources = [
-        ("unknown-message", "vectors/resources/core.ftl"),
-        ("cycle-a", "vectors/resources/cycle.ftl"),
-        ("cycle-b", "vectors/resources/cycle.ftl"),
-        ("too-deep", "vectors/resources/depth.ftl"),
-        ("select-without-default", "vectors/resources/select-no-default.ftl"),
+        ("unknown-message", "testsuite/semantics/resources/core.ftl"),
+        ("cycle-a", "testsuite/semantics/resources/cycle.ftl"),
+        ("cycle-b", "testsuite/semantics/resources/cycle.ftl"),
+        ("too-deep", "testsuite/semantics/resources/depth.ftl"),
+        ("select-without-default", "testsuite/semantics/resources/select-no-default.ftl"),
     ];
     let errors: serde_json::Map<String, serde_json::Value> = serde_json::from_str(
-        &std::fs::read_to_string(format!("{ROOT}/vectors/expected/errors.json")).expect("vectors"),
+        &std::fs::read_to_string(format!("{ROOT}/testsuite/semantics/expected/errors.json")).expect("vectors"),
     )
     .expect("parse");
     for (case_id, expected) in &errors {
@@ -62,4 +62,29 @@ fn parity() {
         total += 1;
     }
     println!("fluent-min rust parity: {total} cases green");
+}
+
+#[test]
+fn upstream_conformance() {
+    let manifest: serde_json::Map<String, serde_json::Value> = serde_json::from_str(
+        &std::fs::read_to_string(format!("{ROOT}/testsuite/manifest.json")).expect("manifest"),
+    )
+    .expect("parse");
+    for (name, entry) in &manifest {
+        let text = std::fs::read_to_string(format!(
+            "{ROOT}/testsuite/upstream/fixtures/{name}"
+        ))
+        .expect("fixture");
+        let mut bundle = Bundle::new();
+        let ours = match bundle.add_resource(&text) {
+            Ok(_) => "accept",
+            Err(_) => "reject",
+        };
+        assert_eq!(
+            ours,
+            entry["fluent_min"].as_str().expect("classification"),
+            "{name}: classification drift"
+        );
+    }
+    println!("fluent-min rust upstream conformance: {} fixtures match", manifest.len());
 }

@@ -55,55 +55,117 @@ module FluentMin
     Message = Struct.new(:id, :pattern, keyword_init: true)
   end
 
-  # Pattern AST elements:
-  #   [:text, String]
-  #   [:var, String]
-  #   [:ref, String]
-  #   [:select, selector_var, [[key, pattern], ...], default_pattern]
+  # Fluent parser v2: spec-shaped line machine with junk recovery.
+  #
+  # Line terminators are CR, LF and CRLF. A message block is its id
+  # line plus the lines that follow it: indented lines, blank lines
+  # and — while the pattern has unbalanced braces — any line at all
+  # (the placeable stays open across unindented lines). The block ends
+  # at a comment or an id line; an unindented non-blank line with
+  # balanced braces ends the block and becomes Junk. Entries whose
+  # joined pattern fails to parse become Junk; parsing continues.
+  #
+  # Placeables: `{ $var }`, message references `{ id }` / `{ -term }`,
+  # string literals `{"text"}` (with \uXXXX, \" and \\ escapes),
+  # number literals `{1.5}`, and selectors
+  # `{ $var -> [key] pattern ... *[other] pattern }` with exact
+  # matching and a mandatory default arm. Placeable interiors skip
+  # newlines: a placeable may span lines.
   class Parser
     ID_LINE = /\A(-?[A-Za-z][A-Za-z0-9_-]*)[ \t]*=[ \t]?(.*)\z/.freeze
-    COMMENT = /\A(#|##|###)/.freeze
+    COMMENT = /\A\#{1,3}/.freeze
+
+    Entry = Struct.new(:message, keyword_init: true)
 
     class << self
       def parse(source)
+        lines = source.split(/\r\n|\r|\n/, -1)
+        lines.pop if lines.last&.empty? && lines.size > 1
         messages = []
-        current = nil
-        indents = []
-        source.each_line do |line|
-          line = line.chomp("\n").chomp("\r")
+        block = nil
+        lines.each_with_index do |line, i|
           if (match = ID_LINE.match(line))
-            messages << build(current, indents) if current
-            current = Bundle::Message.new(id: match[1], pattern: match[2])
-            indents = []
-          elsif COMMENT.match?(line) || line.strip.empty?
-            messages << build(current, indents) if current
-            current = nil
-          elsif current && line =~ /\A[ \t]/
-            indents << line
-          elsif current && !line[/\A[ \t]+/, 0]
-            raise ParseError, "unindented continuation for #{current.id.inspect}: #{line.inspect}"
-          elsif current.nil? && !line.strip.empty?
-            raise ParseError, "line outside any message: #{line.inspect}"
+            messages.concat(close_block(block))
+            block = Block.new(id: match[1], head: match[2], lines: [])
+          elsif COMMENT.match?(line) || (line.strip.empty? && block.nil?)
+            messages.concat(close_block(block))
+            block = nil
+          elsif line.strip.empty?
+            next if block.nil?
+
+            # Lookahead: the blank line is interior to the block when a
+            # later line continues it (indented, or the pattern is
+            # still unbalanced); otherwise the message ends here.
+            j = i + 1
+            j += 1 while j < lines.length && lines[j].strip.empty?
+            nxt = lines[j]
+            if nxt&.match?(/\A[ \t]/) || (nxt && unbalanced?(block))
+              block.lines << ""
+            else
+              messages.concat(close_block(block))
+              block = nil
+            end
+          elsif block && (line =~ /\A[ \t]/ || unbalanced?(block))
+            # Continuation: indented lines, and — while the pattern has
+            # unbalanced braces — unindented lines too (a placeable
+            # stays open across them).
+            block.lines << line
+          elsif block
+            # An unindented, brace-balanced line ends the block; the
+            # line itself is junk outside any message.
+            messages.concat(close_block(block))
+            block = nil
+          else
+            # Junk outside any message: consumed, parsing continues.
           end
         end
-        messages << build(current, indents) if current
-        messages
+        messages.concat(close_block(block))
+        messages.compact
       end
 
-      def build(message, indents)
-        raw = message.pattern
-        if indents.any?
-          prefix = indents.map { |l| l[/\A[ \t]+/, 0] }.map(&:length).min
-          lines = indents.map { |l| l[prefix..] || "" }
-          raw = raw.strip.empty? ? lines.join("\n") : ([raw] + lines).join("\n")
+      # A block closes into a Message when its joined pattern parses;
+      # a pattern that fails to parse is Junk — the entry is dropped
+      # and parsing continues.
+      def close_block(block)
+        return [] if block.nil?
+
+        [build(block)].compact
+      end
+
+      def build(block)
+        lines = [block.head] + block.lines
+        prefix = lines.reject(&:empty?)
+          .map { |l| l[/\A[ \t]+/, 0]&.length || 0 }.min || 0
+        stripped = lines.map { |l| l[prefix..] || "" }
+        stripped.shift while stripped.first&.strip&.empty? && stripped.size > 1
+        joined = stripped.join("\n")
+        pattern = new(joined).parse_elements(stop: nil)
+        Bundle::Message.new(id: block.id, pattern: pattern)
+      rescue FluentMin::Error
+        nil
+      end
+
+      def unbalanced?(block)
+        raw = ([block.head] + block.lines).join("\n")
+        open = 0
+        escaped_run = false
+        in_string = false
+        raw.each_char do |ch|
+          if in_string
+            in_string = false if ch == '"'
+          elsif ch == '"'
+            in_string = true
+          elsif ch == "{"
+            open += 1
+          elsif ch == "}"
+            open -= 1
+          end
         end
-        Bundle::Message.new(id: message.id, pattern: pattern_of(raw))
-      end
-
-      def pattern_of(raw)
-        new(raw).parse_elements(stop: nil)
+        open.positive?
       end
     end
+
+    Block = Struct.new(:id, :head, :lines, keyword_init: true)
 
     def initialize(raw)
       @raw = raw
@@ -137,7 +199,51 @@ module FluentMin
         end
       end
       flush(buffer, elements)
+      merge_adjacent_text(elements)
       elements
+    end
+
+    # Adjacent literal text — including two adjacent string literals
+    # each carrying half of a UTF-16 surrogate pair — concatenates.
+    def merge_adjacent_text(elements)
+      merged = []
+      units = nil
+      elements.each do |element|
+        if element[0] == :text
+          units ||= +"" 
+          units << element[1]
+        elsif element[0] == :units
+          units ||= +""
+          units << decode_units(element[1])
+        else
+          merged << [:text, units] if units
+          units = nil
+          merged << element
+        end
+      end
+      merged << [:text, units] if units
+      merged
+    end
+
+    def decode_units(units)
+      out = +""
+      i = 0
+      while i < units.length
+        code = units[i]
+        if code.between?(0xD800, 0xDBFF) && units[i + 1] &&
+           units[i + 1].between?(0xDC00, 0xDFFF)
+          out << (0x10000 + ((code - 0xD800) << 10) +
+                  (units[i + 1] - 0xDC00)).chr(Encoding::UTF_8)
+          i += 2
+        elsif code.between?(0xD800, 0xDFFF)
+          out << "\u{FFFD}"
+          i += 1
+        else
+          out << code.chr(Encoding::UTF_8)
+          i += 1
+        end
+      end
+      out
     end
 
     private
@@ -146,12 +252,24 @@ module FluentMin
       elements << [:text, buffer] unless buffer.empty?
     end
 
+    def skip_placeable_spaces
+      @pos += 1 while @raw[@pos] =~ /[ \t\n]/
+    end
+
     def parse_placeable(stop)
-      skip_spaces
+      skip_placeable_spaces
+      if @raw[@pos] == '"'
+        return parse_string_literal
+      end
+      if @raw[@pos] =~ /[0-9-]/ && @raw[@pos..] =~ /\A-?[0-9]+(\.[0-9]+)?[ \t\n]*\}/
+        match = /\A(-?[0-9]+(?:\.[0-9]+)?)[ \t\n]*\}/.match(@raw[@pos..])
+        @pos += match[0].length
+        return [:text, match[1]]
+      end
       if @raw[@pos] == "$"
         @pos += 1
         name = ident!
-        skip_spaces
+        skip_placeable_spaces
         if @raw[@pos, 2] == "->"
           @pos += 2
           return parse_select(name, stop)
@@ -160,7 +278,7 @@ module FluentMin
         [:var, name]
       elsif @raw[@pos] =~ /[A-Za-z-]/
         id = ident!
-        skip_spaces
+        skip_placeable_spaces
         expect!("}")
         [:ref, id]
       else
@@ -168,12 +286,49 @@ module FluentMin
       end
     end
 
+    # String literals decode as UTF-16 code units — Fluent semantics:
+    # a surrogate pair may straddle two adjacent string literals
+    # ({"\uD83D"}{"\uDE02"} is the astral emoji), so the literal keeps
+    # its units and adjacent text merges below.
+    def parse_string_literal
+      @pos += 1 # opening quote
+      units = []
+      loop do
+        raise ParseError, "unterminated string literal" if @pos >= @raw.length
+
+        char = @raw[@pos]
+        if char == '"'
+          @pos += 1
+          break
+        elsif char == "\\"
+          esc = @raw[@pos + 1]
+          if esc == "u"
+            hex = @raw[@pos + 2, 4]
+            raise ParseError, "bad unicode escape" unless hex =~ /\A[0-9A-Fa-f]{4}\z/
+            units << hex.to_i(16)
+            @pos += 6
+          elsif @raw[@pos + 1] && "{}\\\"".include?(esc)
+            units << esc.ord
+            @pos += 2
+          else
+            raise ParseError, "bad escape in string literal"
+          end
+        else
+          units << char.ord
+          @pos += 1
+        end
+      end
+      skip_placeable_spaces
+      expect!("}")
+      [:units, units]
+    end
+
     def parse_select(name, _stop)
-      skip_spaces_and_newlines
+      skip_placeable_spaces
       variants = []
       default = nil
       loop do
-        skip_spaces_and_newlines
+        skip_placeable_spaces
         default_arm = @raw[@pos] == "*"
         @pos += 1 if default_arm
         unless @raw[@pos] == "["
@@ -183,11 +338,11 @@ module FluentMin
         close = @raw.index("]", @pos) || raise(ParseError, "unclosed arm key")
         key = @raw[@pos...close].strip
         @pos = close + 1
-        skip_spaces
+        skip_placeable_spaces
         elements = parse_elements(stop: :arm)
         variants << [key, elements]
         default = elements if default_arm
-        skip_spaces_and_newlines
+        skip_placeable_spaces
         if @raw[@pos] == "}"
           @pos += 1
           break
@@ -204,14 +359,6 @@ module FluentMin
       end
       @pos += m[0].length
       m[0]
-    end
-
-    def skip_spaces
-      @pos += 1 while @raw[@pos] == " " || @raw[@pos] == "\t"
-    end
-
-    def skip_spaces_and_newlines
-      @pos += 1 while @raw[@pos] =~ /[ \t\n]/
     end
 
     def expect!(char)

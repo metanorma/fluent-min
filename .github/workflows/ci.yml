@@ -16,8 +16,10 @@ jobs:
       - name: Regenerate the vectors and require them byte-identical
         run: |
           ruby tools/gen_vectors.rb
-          git diff --exit-code vectors/expected
+          git diff --exit-code testsuite/semantics/expected
       - run: ruby tools/gen_vectors.rb
+      - name: Upstream conformance against the manifest
+        run: ruby tools/run_conformance.rb
 
   python:
     runs-on: ubuntu-latest
