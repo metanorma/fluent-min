@@ -199,29 +199,31 @@ module FluentMin
         end
       end
       flush(buffer, elements)
-      merge_adjacent_text(elements)
-      elements
+      merged = merge_adjacent_text(elements)
+      merged
     end
 
     # Adjacent literal text — including two adjacent string literals
     # each carrying half of a UTF-16 surrogate pair — concatenates.
+    # Returns the merged element list (parse_elements' return value).
     def merge_adjacent_text(elements)
       merged = []
       units = nil
       elements.each do |element|
-        if element[0] == :text
-          units ||= +"" 
-          units << element[1]
-        elsif element[0] == :units
-          units ||= +""
-          units << decode_units(element[1])
+        case element[0]
+        when :text
+          units ||= []
+          element[1].each_char { |c| units << c.ord }
+        when :units
+          units ||= []
+          units.concat(element[1])
         else
-          merged << [:text, units] if units
+          merged << [:text, decode_units(units)] if units
           units = nil
           merged << element
         end
       end
-      merged << [:text, units] if units
+      merged << [:text, decode_units(units)] if units
       merged
     end
 
