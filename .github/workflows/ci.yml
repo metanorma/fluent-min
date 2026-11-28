@@ -21,31 +21,7 @@ jobs:
       - name: Upstream conformance against the manifest
         run: ruby tools/run_conformance.rb
 
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python3 runtimes/python/test_parity.py
-
-  rust:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - working-directory: runtimes/rust
-        run: cargo test
-
-  typescript:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - working-directory: runtimes/typescript
-        run: npm install
-      - working-directory: runtimes/typescript
-        run: npm test
+  # The Python, Rust and TypeScript ports are first-class sibling
+  # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,
+  # rhoella/rhoella-ts). Each vendors this testsuite at a pinned ref
+  # and runs its own parity + conformance CI against it.
