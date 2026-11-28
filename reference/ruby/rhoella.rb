@@ -22,15 +22,18 @@ module Rhoella
   #   text has no escape sequences (backslash is literal), matching the
   #   Fluent grammar
   #
-  # Fluent semantics preserved: a missing variable renders as `{ $name }`
-  # (soft fallback); a reference to an unknown message or attribute
-  # renders as its own literal `{ id }` / `{ id.attr }`; unknown
-  # functions render as `{ FN(...) }`; term parameters bind as
-  # variables inside the term; resolution follows reference chains with
-  # cycle errors instead of a depth cap. Formats a raw pattern string
-  # directly: parses it as a Fluent pattern and resolves it against the
-  # variable bag. The entry point for hosts whose catalogs live outside
-  # FTL resources (e.g. label vocabularies carrying message values).
+  # Fluent semantics preserved (per the upstream resolution fixtures):
+  # a missing variable renders as {$name}; a reference to an unknown
+  # message or attribute renders as its own literal {id} / {id.attr};
+  # unknown functions render as {FN()} (name only, per upstream);
+  # term parameters bind WITHOUT the outer variables (only call
+  # arguments are visible inside a term); cyclic references fall back
+  # to their source form and resolution continues; the number of
+  # placeable resolutions per format is bounded. Formats a raw pattern
+  # string directly: parses it as a Fluent pattern and resolves it
+  # against the variable bag. The entry point for hosts whose catalogs
+  # live outside FTL resources (e.g. label vocabularies carrying
+  # message values).
   def self.format(pattern, vars = {}, messages = {})
     table = messages.transform_values do |value|
       [Parser.new(value).parse_elements(stop: nil), {}]
@@ -51,7 +54,7 @@ module Rhoella
       self
     end
 
-    def format(id, vars = {}, attribute: nil)
+    def format(id, vars = {}, attribute = nil)
       message = @messages[id]
       raise ResolutionError, "unknown message #{id.inspect}" unless message
 
@@ -59,8 +62,10 @@ module Rhoella
       if attribute && pattern.nil?
         raise ResolutionError, "unknown attribute #{attribute.inspect} on #{id.inspect}"
       end
+      raise ResolutionError, "message #{id.inspect} has no value" if pattern.nil?
 
-      Formatter.new(@messages, vars).format_pattern(pattern, [id])
+      stack = attribute ? [] : [id]
+      Formatter.new(@messages, vars).format_pattern(pattern, stack)
     end
 
     Message = Struct.new(:id, :pattern, :attributes, keyword_init: true)
@@ -155,6 +160,8 @@ module Rhoella
 
       def build(block)
         pattern = parse_section(block.value)
+        # An attributes-only message has no value (upstream NoValue).
+        pattern = nil if block.value.all? { |l| l.strip.empty? }
         attributes = block.attrs.transform_values { |lines| parse_section(lines) }
         Bundle::Message.new(id: block.id, pattern: pattern, attributes: attributes)
       rescue Rhoella::Error
@@ -270,7 +277,9 @@ module Rhoella
           out << (0x10000 + ((code - 0xD800) << 10) +
                   (units[i + 1] - 0xDC00)).chr(Encoding::UTF_8)
           i += 2
-        elsif code.between?(0xD800, 0xDFFF)
+        elsif code.between?(0xD800, 0xDFFF) || code > 0x10FFFF
+          # Lone surrogates and out-of-range code points decode to
+          # U+FFFD (a raw \U escape can exceed the Unicode range).
           out << "\u{FFFD}"
           i += 1
         else
@@ -298,13 +307,34 @@ module Rhoella
     # Placeable := "{" Expression "}"
     def parse_placeable(stop)
       skip_placeable_spaces
-      if @raw[@pos] == '"'
-        return parse_string_literal
+      if @raw[@pos] == "{"
+        @pos += 1
+        inner = parse_placeable(stop)
+        skip_placeable_spaces
+        expect!("}")
+        return inner
       end
-      if @raw[@pos] =~ /[0-9-]/ && @raw[@pos..] =~ /\A-?[0-9]+(\.[0-9]+)?[ \t\n]*\}/
-        match = /\A(-?[0-9]+(?:\.[0-9]+)?)[ \t\n]*\}/.match(@raw[@pos..])
+      if @raw[@pos] == '"'
+        element = parse_string_literal(skip_close: true)
+        skip_placeable_spaces
+        if @raw[@pos, 2] == "->"
+          @pos += 2
+          return parse_select(element, stop)
+        end
+        expect!("}")
+        return element
+      end
+      if @raw[@pos] =~ /[0-9-]/ && @raw[@pos..] =~ /\A-?[0-9]+(\.[0-9]+)?/
+        match = /\A(-?[0-9]+(?:\.[0-9]+)?)/.match(@raw[@pos..])
         @pos += match[0].length
-        return [:text, match[1]]
+        element = [:text, match[1]]
+        skip_placeable_spaces
+        if @raw[@pos, 2] == "->"
+          @pos += 2
+          return parse_select(element, stop)
+        end
+        expect!("}")
+        return element
       end
       if @raw[@pos] == "$"
         @pos += 1
@@ -340,16 +370,19 @@ module Rhoella
       skip_placeable_spaces
       has_call = @raw[@pos] == "("
       if name.start_with?("-")
-        raise ParseError, "term attribute is not callable" if has_call && attribute
+        # Term attributes may carry call arguments (upstream:
+        # {-ship.gender(style: "chicago") -> ...}); term values may not
+        # be selectors.
         args = has_call ? parse_call_arguments : nil
         skip_placeable_spaces
         if @raw[@pos, 2] == "->"
           raise ParseError, "term value may not be a selector" unless attribute
+
           @pos += 2
-          return parse_select([:term_attr, name, attribute], stop)
+          return parse_select([:term_attr, name, attribute, args], stop)
         end
         expect!("}")
-        return attribute ? [:term_attr, name, attribute] : [:term_ref, name, args]
+        return attribute ? [:term_attr, name, attribute, args] : [:term_ref, name, args]
       elsif UPPERCASE.match?(name)
         unless has_call
           raise ParseError, "function reference requires call arguments"
@@ -526,10 +559,28 @@ module Rhoella
   # [pattern_elements, {attr => elements}]; `Bundle.format` provides
   # its own resources to it, and `Rhoella.format` wraps ad-hoc
   # catalog values in the same shape.
+  # Budget bounds the number of placeable resolutions per top-level
+  # format — the fluent-rs TooManyPlaceables defense (bomb.yaml).
+  class Budget
+    LIMIT = 1000
+
+    def initialize
+      @spent = 0
+    end
+
+    def spend
+      @spent += 1
+      raise ResolutionError, "too many placeables" if @spent > LIMIT
+    end
+  end
+
   class Formatter
-    def initialize(messages, vars)
+    attr_reader :budget
+
+    def initialize(messages, vars, budget = nil)
       @messages = messages
       @vars = vars || {}
+      @budget = budget || Budget.new
     end
 
     def format_pattern(elements, stack)
@@ -541,7 +592,7 @@ module Rhoella
         when :message_ref then format_ref(element[1], stack)
         when :message_attr then format_attr_ref(element[1], element[2], stack)
         when :term_ref then format_term(element[1], element[2], stack)
-        when :term_attr then format_term_attr(element[1], element[2], stack)
+        when :term_attr then format_term_attr(element[1], element[2], element[3], stack)
         when :func_ref then format_function(element[1], element[2])
         when :select then format_select(element, stack)
         end
@@ -563,71 +614,74 @@ module Rhoella
     end
 
     def format_var(name)
+      @budget.spend
       value = @vars[name]
-      value.nil? ? "{ $#{name} }" : value.to_s
+      value.nil? ? "{$#{name}}" : value.to_s
     end
 
     def format_ref(id, stack)
-      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
-
+      @budget.spend
       entry = @messages[id]
-      return "{ #{id} }" unless entry
+      return "{#{id}}" unless entry
+      return "{#{id}}" if stack.include?(id)
+      return "{#{id}}" if entry_pattern(entry).nil?
 
       format_pattern(entry_pattern(entry), stack + [id])
     end
 
     def format_attr_ref(id, attr, stack)
-      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
-
+      @budget.spend
       entry = @messages[id]
-      return "{ #{id}.#{attr} }" unless entry
+      return "{#{id}.#{attr}}" unless entry
+
+      cycle_key = "#{id}.#{attr}"
+      return "{#{cycle_key}}" if stack.include?(cycle_key)
 
       elements = entry_attrs(entry)[attr]
-      return "{ #{id}.#{attr} }" unless elements
+      return "{#{cycle_key}}" unless elements
 
-      format_pattern(elements, stack + [id])
+      format_pattern(elements, stack + [cycle_key])
     end
 
     def format_term(id, args, stack)
-      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
-
+      @budget.spend
       entry = @messages[id]
-      return "{ #{id} }" unless entry
+      return "{#{id}}" unless entry
+      return "{#{id}}" if stack.include?(id)
+      return "{#{id}}" if entry_pattern(entry).nil?
 
+      # Term parameters bind WITHOUT the outer variables: upstream
+      # semantics — externals are not inherited into term resolution,
+      # only the call arguments are visible inside.
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, @vars.merge(bound))
+      Formatter.new(@messages, bound, @budget)
         .format_pattern(entry_pattern(entry), stack + [id])
     end
 
-    def format_term_attr(id, attr, stack)
-      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
-
+    def format_term_attr(id, attr, args, stack)
+      @budget.spend
       entry = @messages[id]
-      return "{ #{id}.#{attr} }" unless entry
+      return "{#{id}.#{attr}}" unless entry
 
       elements = entry_attrs(entry)[attr]
-      return "{ #{id}.#{attr} }" unless elements
+      cycle_key = "#{id}.#{attr}"
+      return "{#{cycle_key}}" unless elements
+      return "{#{cycle_key}}" if stack.include?(cycle_key)
 
-      format_pattern(elements, stack + [id])
+      # Term-attribute parameters bind without outer variables, like
+      # term references (upstream: {-ship.gender(style: "chicago")}).
+      named = args ? args[:named] : {}
+      bound = named.transform_values { |element| render_arg(element, stack) }
+      Formatter.new(@messages, bound, @budget)
+        .format_pattern(elements, stack + [cycle_key])
     end
 
-    # A minimal engine registers no builtins: a function reference
-    # renders its own source form, arguments un-evaluated.
-    def format_function(name, args)
-      rendered = args[:positional].map { |e| arg_source(e) }
-      named = args[:named].map { |k, v| "#{k}: #{arg_source(v)}" }
-      all = rendered + named
-      "{ #{name}(#{all.join(', ')}) }"
-    end
-
-    def arg_source(element)
-      case element[0]
-      when :var then "$#{element[1]}"
-      when :text then element[1]
-      when :units then "\"#{Parser.decode_units(element[1])}\""
-      else "$?"
-      end
+    # A minimal engine registers no builtins: an unknown function
+    # renders its name and empty parentheses, per the upstream
+    # fallback shape ({MISSING()}, arguments not shown).
+    def format_function(_name, _args)
+      "{#{_name}()}"
     end
 
     def format_select((_tag, selector, variants, default), stack)
@@ -642,7 +696,7 @@ module Rhoella
       when :text then element[1]
       when :message_ref
         entry = @messages[element[1]]
-        entry ? format_pattern(entry_pattern(entry), stack + [element[1]]) : "{ #{element[1]} }"
+        entry ? format_pattern(entry_pattern(entry), stack + [element[1]]) : "{#{element[1]}}"
       else
         format_pattern([element], stack)
       end
