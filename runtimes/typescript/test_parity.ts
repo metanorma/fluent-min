@@ -9,11 +9,11 @@ import { Bundle, FluentError } from "./src/index";
 const ROOT = path.resolve(__dirname, "..", "..");
 
 const RESOURCES: Record<string, string> = {
-  "unknown-message": "vectors/resources/core.ftl",
-  "cycle-a": "vectors/resources/cycle.ftl",
-  "cycle-b": "vectors/resources/cycle.ftl",
-  "too-deep": "vectors/resources/depth.ftl",
-  "select-without-default": "vectors/resources/select-no-default.ftl",
+  "unknown-message": "testsuite/semantics/resources/core.ftl",
+  "cycle-a": "testsuite/semantics/resources/cycle.ftl",
+  "cycle-b": "testsuite/semantics/resources/cycle.ftl",
+  "too-deep": "testsuite/semantics/resources/depth.ftl",
+  "select-without-default": "testsuite/semantics/resources/select-no-default.ftl",
 };
 
 function run(resource: string, caseId: string, expected: any): void {
@@ -35,15 +35,34 @@ function run(resource: string, caseId: string, expected: any): void {
 
 import assert from "node:assert";
 
+function upstreamConformance(): void {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "testsuite", "manifest.json"), "utf-8"));
+  for (const [name, entry] of Object.entries<any>(manifest)) {
+    const bundle = new Bundle();
+    let ours = "accept";
+    try {
+      bundle.addResource(
+        fs.readFileSync(path.join(ROOT, "testsuite", "upstream", "fixtures", name), "utf-8"));
+    } catch (err) {
+      if (err instanceof FluentError) ours = "reject";
+      else throw err;
+    }
+    assert.strictEqual(ours, entry.fluent_min, `${name}: classification drift`);
+  }
+  console.log(`fluent-min typescript upstream conformance: ${Object.keys(manifest).length} fixtures match`);
+}
+
 let total = 0;
 for (const name of ["core", "errors"]) {
   const spec = JSON.parse(
-    fs.readFileSync(path.join(ROOT, "vectors", "expected", `${name}.json`), "utf-8"),
+    fs.readFileSync(path.join(ROOT, "testsuite", "semantics", "expected", `${name}.json`), "utf-8"),
   );
   for (const [caseId, expected] of Object.entries(spec)) {
-    const resource = name === "core" ? "vectors/resources/core.ftl" : RESOURCES[caseId];
+    const resource = name === "core" ? "testsuite/semantics/resources/core.ftl" : RESOURCES[caseId];
     run(resource, caseId, expected);
     total += 1;
   }
 }
 console.log(`fluent-min typescript parity: ${total} cases green`);
+upstreamConformance();
