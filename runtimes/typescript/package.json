@@ -1,0 +1,13 @@
+{
+  "name": "@metanorma/fluent-min",
+  "version": "0.1.0",
+  "type": "commonjs",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "node --experimental-strip-types --import tsx test_parity.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
+  }
+}
