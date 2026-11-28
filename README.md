@@ -1,6 +1,9 @@
-# fluent-min
+# rhoella
 
-A minimal Fluent (FTL) engine for Metanorma. Single implementation
+Rhoella — a minimal Fluent (FTL) engine for Metanorma.
+
+From the Greek ῥοία (*rhoia*, flow, stream): the ideal of fluency in its
+oldest root — a stream of well-formed labels. Single implementation
 semantic, four runtimes:
 
 - `reference/ruby` — the Ruby reference; the arbiter that generates the
@@ -43,7 +46,7 @@ Regenerating the vectors after an intentional semantic change:
 
 ## Runtimes
 
-    ruby -I reference/ruby -e 'require "fluent_min"; puts FluentMin::Bundle.new.add_resource(File.read("vectors/resources/core.ftl")).format("hello", "name" => "TSE")'
+    ruby -I reference/ruby -e 'require "rhoella"; puts Rhoella::Bundle.new.add_resource(File.read("testsuite/semantics/resources/core.ftl")).format("hello", "name" => "TSE")'
     python3 runtimes/python/test_parity.py
     (cd runtimes/rust && cargo test)
     (cd runtimes/typescript && npm test)

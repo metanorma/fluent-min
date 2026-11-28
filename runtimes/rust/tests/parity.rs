@@ -1,4 +1,4 @@
-use fluent_min::Bundle;
+use rhoella::Bundle;
 use std::collections::HashMap;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -61,7 +61,7 @@ fn parity() {
         run(resource, expected);
         total += 1;
     }
-    println!("fluent-min rust parity: {total} cases green");
+    println!("rhoella rust parity: {total} cases green");
 }
 
 #[test]
@@ -82,9 +82,9 @@ fn upstream_conformance() {
         };
         assert_eq!(
             ours,
-            entry["fluent_min"].as_str().expect("classification"),
+            entry["rhoella"].as_str().expect("classification"),
             "{name}: classification drift"
         );
     }
-    println!("fluent-min rust upstream conformance: {} fixtures match", manifest.len());
+    println!("rhoella rust upstream conformance: {} fixtures match", manifest.len());
 }

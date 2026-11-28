@@ -48,9 +48,9 @@ function upstreamConformance(): void {
       if (err instanceof FluentError) ours = "reject";
       else throw err;
     }
-    assert.strictEqual(ours, entry.fluent_min, `${name}: classification drift`);
+    assert.strictEqual(ours, entry.rhoella, `${name}: classification drift`);
   }
-  console.log(`fluent-min typescript upstream conformance: ${Object.keys(manifest).length} fixtures match`);
+  console.log(`rhoella typescript upstream conformance: ${Object.keys(manifest).length} fixtures match`);
 }
 
 let total = 0;
@@ -64,5 +64,5 @@ for (const name of ["core", "errors"]) {
     total += 1;
   }
 }
-console.log(`fluent-min typescript parity: ${total} cases green`);
+console.log(`rhoella typescript parity: ${total} cases green`);
 upstreamConformance();

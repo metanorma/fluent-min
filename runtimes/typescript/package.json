@@ -1,5 +1,5 @@
 {
-  "name": "@metanorma/fluent-min",
+  "name": "@metanorma/rhoella",
   "version": "0.1.0",
   "type": "commonjs",
   "main": "src/index.ts",
