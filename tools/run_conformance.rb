@@ -7,7 +7,7 @@
 #
 # Usage: ruby tools/run_conformance.rb
 
-require_relative "../reference/ruby/fluent_min"
+require_relative "../reference/ruby/rhoella"
 require "json"
 
 manifest = JSON.parse(File.read("testsuite/manifest.json"))
@@ -16,14 +16,14 @@ failures = []
 manifest.each do |name, entry|
   path = "testsuite/upstream/fixtures/#{name}"
   begin
-    FluentMin::Parser.parse(File.read(path))
+    Rhoella::Parser.parse(File.read(path))
     ours = "accept"
-  rescue FluentMin::Error
+  rescue Rhoella::Error
     ours = "reject"
   end
-  next if ours == entry["fluent_min"]
+  next if ours == entry["rhoella"]
 
-  failures << "#{name}: manifest says #{entry["fluent_min"]}, got #{ours}"
+  failures << "#{name}: manifest says #{entry["rhoella"]}, got #{ours}"
 end
 
 abort failures.join("\n") unless failures.empty?

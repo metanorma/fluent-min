@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-module FluentMin
+module Rhoella
   class Error < StandardError; end
   class ParseError < Error; end
   class ResolutionError < Error; end
 
-  # Minimal Fluent (FTL) engine for Metanorma.
+  # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
   #
   # Supported syntax (the Fluent subset Metanorma needs):
   # * messages: `id = pattern`, ids are [A-Za-z][A-Za-z0-9_-]*, terms are
@@ -141,7 +141,7 @@ module FluentMin
         joined = stripped.join("\n")
         pattern = new(joined).parse_elements(stop: nil)
         Bundle::Message.new(id: block.id, pattern: pattern)
-      rescue FluentMin::Error
+      rescue Rhoella::Error
         nil
       end
 

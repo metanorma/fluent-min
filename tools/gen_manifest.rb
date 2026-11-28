@@ -20,7 +20,7 @@
 # Usage: ruby tools/gen_manifest.rb   (rewrites testsuite/manifest.json)
 
 require "json"
-require_relative "../reference/ruby/fluent_min"
+require_relative "../reference/ruby/rhoella"
 
 fixtures = Dir["testsuite/upstream/fixtures/*.ftl"].sort
 
@@ -34,9 +34,9 @@ fixtures.each do |ftl|
   junk_entries = body.count { |e| e["type"] == "Junk" }
 
   begin
-    FluentMin::Parser.parse(File.read(ftl))
+    Rhoella::Parser.parse(File.read(ftl))
     ours = "accept"
-  rescue FluentMin::Error
+  rescue Rhoella::Error
     ours = "reject"
   end
 
@@ -57,7 +57,7 @@ fixtures.each do |ftl|
   manifest[name] = {
     "upstream_entries" => { "valid" => valid_entries, "junk" => junk_entries },
     "upstream" => upstream,
-    "fluent_min" => ours,
+    "rhoella" => ours,
     "status" => status,
   }
 end

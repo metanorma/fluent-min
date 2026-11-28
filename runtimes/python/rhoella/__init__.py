@@ -1,4 +1,4 @@
-"""fluent-min: minimal Fluent (FTL) engine for Metanorma (Python port).
+"""rhoella: minimal Fluent (FTL) engine for Metanorma (Python port).
 
 Conformance contract: testsuite/ in the repository root — the Ruby
 reference (reference/ruby/fluent_min.rb) is the arbiter that generated
