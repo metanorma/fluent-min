@@ -34,6 +34,13 @@ CORE_CASES = [
   ["unicode-U-escape", "unicode-U-escape", {}, "testsuite/semantics/resources/features.ftl"],
   ["unicode-u-escape", "unicode-u-escape", {}, "testsuite/semantics/resources/features.ftl"],
   ["deep-chain", "deep1", {}, "testsuite/semantics/resources/depth.ftl"],
+  ["term-shadow", "term-shadow", {"name" => "EXTERNAL"}, "testsuite/semantics/resources/features.ftl"],
+  ["attr-args-placeable", "attr-args-placeable", {}, "testsuite/semantics/resources/features.ftl"],
+  ["nested-placeable", "nested-placeable", {}, "testsuite/semantics/resources/features.ftl"],
+  ["literal-string-selector", "literal-string-selector", {}, "testsuite/semantics/resources/features.ftl"],
+  ["literal-number-selector", "literal-number-selector", {}, "testsuite/semantics/resources/features.ftl"],
+  ["null-value-ref", "null-value-ref", {}, "testsuite/semantics/resources/features.ftl"],
+  ["attr-self-ref", "attr-self-ref", {}, "testsuite/semantics/resources/features.ftl"],
 ].freeze
 
 ERROR_CASES = [
