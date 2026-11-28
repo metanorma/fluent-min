@@ -9,33 +9,37 @@ module Rhoella
   #
   # Supported syntax (the Fluent subset Metanorma needs):
   # * messages: `id = pattern`, ids are [A-Za-z][A-Za-z0-9_-]*, terms are
-  #   ids with a leading `-`
+  #   ids with a leading `-`; message attributes `id.attr = pattern`
   # * multiline patterns: continuation lines indented relative to the id
   #   line; the common indent is stripped and lines join with "\n"
-  # * placeables: `{ $var }`, message references `{ id }` / `{ -term }`,
-  #   and selectors `{ $var -> [key] pattern ... *[other] pattern }`
-  #   with exact string matching on the selector value and a mandatory
-  #   default arm
-  # * escapes in text: `\{`, `\}` and `\\`
+  # * placeables: `{ $var }`, message references `{ id }`, member
+  #   references `{ id.attr }`, term references `{ -term }` and
+  #   `{ -term(key: $v) }`, function references `{ FN($v) }`, string
+  #   literals `{"text"}`, number literals `{1.5}`, and selectors
+  #   `{ $var -> [key] pattern ... *[other] pattern }` with exact
+  #   string matching on the selector value and a mandatory default arm
+  # * escapes in string literals: `\"`, `\\`, `\uXXXX` and `\UXXXXXX`;
+  #   text has no escape sequences (backslash is literal), matching the
+  #   Fluent grammar
   #
-  # Fluent semantics preserved: a missing variable renders as its own
-  # literal `{ name }` (soft fallback); message references resolve with
-  # the same variable bag; resolution depth is bounded and cycles raise.
-  # Formats a raw pattern string directly: parses it as a Fluent
-  # pattern and resolves it against the variable bag. The entry point
-  # for hosts whose catalogs live outside FTL resources (e.g. label
-  # vocabularies carrying message values).
+  # Fluent semantics preserved: a missing variable renders as `{ $name }`
+  # (soft fallback); a reference to an unknown message or attribute
+  # renders as its own literal `{ id }` / `{ id.attr }`; unknown
+  # functions render as `{ FN(...) }`; term parameters bind as
+  # variables inside the term; resolution follows reference chains with
+  # cycle errors instead of a depth cap. Formats a raw pattern string
+  # directly: parses it as a Fluent pattern and resolves it against the
+  # variable bag. The entry point for hosts whose catalogs live outside
+  # FTL resources (e.g. label vocabularies carrying message values).
   def self.format(pattern, vars = {}, messages = {})
     table = messages.transform_values do |value|
-      Parser.new(value).parse_elements(stop: nil)
+      [Parser.new(value).parse_elements(stop: nil), {}]
     end
     Formatter.new(table, vars).format_pattern(
-      Parser.new(pattern).parse_elements(stop: nil), 0)
+      Parser.new(pattern).parse_elements(stop: nil), [])
   end
 
   class Bundle
-    MAX_DEPTH = 5
-
     attr_reader :messages
 
     def initialize
@@ -47,38 +51,45 @@ module Rhoella
       self
     end
 
-    def format(id, vars = {})
+    def format(id, vars = {}, attribute: nil)
       message = @messages[id]
       raise ResolutionError, "unknown message #{id.inspect}" unless message
 
-      table = @messages.transform_values(&:pattern)
-      Formatter.new(table, vars).format_pattern(message.pattern, 0)
+      pattern = attribute ? message.attributes[attribute] : message.pattern
+      if attribute && pattern.nil?
+        raise ResolutionError, "unknown attribute #{attribute.inspect} on #{id.inspect}"
+      end
+
+      Formatter.new(@messages, vars).format_pattern(pattern, [id])
     end
 
-    Message = Struct.new(:id, :pattern, keyword_init: true)
+    Message = Struct.new(:id, :pattern, :attributes, keyword_init: true)
   end
 
-  # Fluent parser v2: spec-shaped line machine with junk recovery.
+  # Fluent parser v3: spec-shaped line machine with junk recovery.
   #
   # Line terminators are CR, LF and CRLF. A message block is its id
   # line plus the lines that follow it: indented lines, blank lines
   # and — while the pattern has unbalanced braces — any line at all
-  # (the placeable stays open across unindented lines). The block ends
-  # at a comment or an id line; an unindented non-blank line with
-  # balanced braces ends the block and becomes Junk. Entries whose
-  # joined pattern fails to parse become Junk; parsing continues.
+  # (the placeable stays open across unindented lines). Lines whose
+  # first character (after indent) begins a `.attr =` construct open a
+  # message attribute section. The block ends at a comment or an id
+  # line; an unindented non-blank line with balanced braces ends the
+  # block and becomes Junk. Entries whose joined pattern fails to parse
+  # become Junk; parsing continues.
   #
-  # Placeables: `{ $var }`, message references `{ id }` / `{ -term }`,
-  # string literals `{"text"}` (with \uXXXX, \" and \\ escapes),
-  # number literals `{1.5}`, and selectors
-  # `{ $var -> [key] pattern ... *[other] pattern }` with exact
-  # matching and a mandatory default arm. Placeable interiors skip
-  # newlines: a placeable may span lines.
+  # Placeable grammar per the Fluent spec: `{ $var }` (no calls on
+  # variables), `{ id }` and `{ id.attr }`, `{ -term }` and
+  # `{ -term.attr }` (term attrs in selectors), function references
+  # `{ UPPERCASE(args) }` (lowercase callees with arguments are Junk),
+  # string literals with \" \\ \uXXXX \UXXXXXX escapes, number
+  # literals, and selectors over any of these expressions. Placeable
+  # interiors skip newlines: a placeable may span lines.
   class Parser
     ID_LINE = /\A(-?[A-Za-z][A-Za-z0-9_-]*)[ \t]*=[ \t]?(.*)\z/.freeze
+    ATTR_LINE = /\A\.([A-Za-z][A-Za-z0-9_-]*)[ \t]*=[ \t]?(.*)\z/.freeze
     COMMENT = /\A\#{1,3}/.freeze
-
-    Entry = Struct.new(:message, keyword_init: true)
+    UPPERCASE = /\A[A-Z][A-Z0-9_-]*\z/.freeze
 
     class << self
       def parse(source)
@@ -89,7 +100,8 @@ module Rhoella
         lines.each_with_index do |line, i|
           if (match = ID_LINE.match(line))
             messages.concat(close_block(block))
-            block = Block.new(id: match[1], head: match[2], lines: [])
+            block = Block.new(id: match[1], value: [match[2]], attrs: {})
+            block.current = :value
           elsif COMMENT.match?(line) || (line.strip.empty? && block.nil?)
             messages.concat(close_block(block))
             block = nil
@@ -103,16 +115,22 @@ module Rhoella
             j += 1 while j < lines.length && lines[j].strip.empty?
             nxt = lines[j]
             if nxt&.match?(/\A[ \t]/) || (nxt && unbalanced?(block))
-              block.lines << ""
+              block.current_section << ""
             else
               messages.concat(close_block(block))
               block = nil
             end
+          elsif block && line =~ /\A[ \t]/ &&
+                (attr = ATTR_LINE.match(line.strip))
+            # An indented `.attr = value` line opens an attribute
+            # section of the current message.
+            block.attrs[attr[1]] = [attr[2]]
+            block.current = attr[1]
           elsif block && (line =~ /\A[ \t]/ || unbalanced?(block))
             # Continuation: indented lines, and — while the pattern has
             # unbalanced braces — unindented lines too (a placeable
             # stays open across them).
-            block.lines << line
+            block.current_section << line
           elsif block
             # An unindented, brace-balanced line ends the block; the
             # line itself is junk outside any message.
@@ -126,7 +144,7 @@ module Rhoella
         messages.compact
       end
 
-      # A block closes into a Message when its joined pattern parses;
+      # A block closes into a Message when its joined patterns parse;
       # a pattern that fails to parse is Junk — the entry is dropped
       # and parsing continues.
       def close_block(block)
@@ -136,22 +154,24 @@ module Rhoella
       end
 
       def build(block)
-        lines = [block.head] + block.lines
-        prefix = lines.reject(&:empty?)
-          .map { |l| l[/\A[ \t]+/, 0]&.length || 0 }.min || 0
-        stripped = lines.map { |l| l[prefix..] || "" }
-        stripped.shift while stripped.first&.strip&.empty? && stripped.size > 1
-        joined = stripped.join("\n")
-        pattern = new(joined).parse_elements(stop: nil)
-        Bundle::Message.new(id: block.id, pattern: pattern)
+        pattern = parse_section(block.value)
+        attributes = block.attrs.transform_values { |lines| parse_section(lines) }
+        Bundle::Message.new(id: block.id, pattern: pattern, attributes: attributes)
       rescue Rhoella::Error
         nil
       end
 
+      def parse_section(lines)
+        prefix = lines.reject(&:empty?)
+          .map { |l| l[/\A[ \t]+/, 0]&.length || 0 }.min || 0
+        stripped = lines.map { |l| l[prefix..] || "" }
+        stripped.shift while stripped.first&.strip&.empty? && stripped.size > 1
+        new(stripped.join("\n")).parse_elements(stop: nil)
+      end
+
       def unbalanced?(block)
-        raw = ([block.head] + block.lines).join("\n")
+        raw = (block.value + block.attrs.values.flatten).join("\n")
         open = 0
-        escaped_run = false
         in_string = false
         raw.each_char do |ch|
           if in_string
@@ -168,7 +188,20 @@ module Rhoella
       end
     end
 
-    Block = Struct.new(:id, :head, :lines, keyword_init: true)
+    class Block
+      attr_accessor :id, :value, :attrs, :current
+
+      def initialize(id:, value:, attrs:)
+        @id = id
+        @value = value
+        @attrs = attrs
+        @current = :value
+      end
+
+      def current_section
+        @current == :value ? @value : @attrs[@current]
+      end
+    end
 
     def initialize(raw)
       @raw = raw
@@ -193,9 +226,6 @@ module Rhoella
           buffer = +""
           @pos += 1
           elements << parse_placeable(stop)
-        elsif char == "\\" && @raw[@pos + 1] && "{}\\".include?(@raw[@pos + 1])
-          buffer << @raw[@pos + 1]
-          @pos += 2
         else
           buffer << char
           @pos += 1
@@ -251,6 +281,10 @@ module Rhoella
       out
     end
 
+    def self.decode_units(units)
+      new("").send(:decode_units, units)
+    end
+
     private
 
     def flush(buffer, elements)
@@ -261,6 +295,7 @@ module Rhoella
       @pos += 1 while @raw[@pos] =~ /[ \t\n]/
     end
 
+    # Placeable := "{" Expression "}"
     def parse_placeable(stop)
       skip_placeable_spaces
       if @raw[@pos] == '"'
@@ -277,25 +312,128 @@ module Rhoella
         skip_placeable_spaces
         if @raw[@pos, 2] == "->"
           @pos += 2
-          return parse_select(name, stop)
+          return parse_select([:var, name], stop)
         end
         expect!("}")
         [:var, name]
-      elsif @raw[@pos] =~ /[A-Za-z-]/
-        id = ident!
-        skip_placeable_spaces
-        expect!("}")
-        [:ref, id]
+      elsif (m = /\A([A-Za-z-][A-Za-z0-9_-]*)/.match(@raw[@pos..]))
+        name = m[1]
+        @pos += name.length
+        parse_reference(name, stop)
       else
         raise ParseError, "unsupported placeable at #{context}"
+      end
+    end
+
+    # Reference expressions: message `{ id }`, member `{ id.attr }`,
+    # term `{ -term }` / `{ -term.attr }` (attributes only as
+    # selectors), functions `{ FN(...) }` (uppercase callee; any callee
+    # with parentheses and a lowercase/message/term-attr shape is Junk
+    # per the grammar), with optional call arguments on terms and
+    # functions.
+    def parse_reference(name, stop)
+      attribute = nil
+      if @raw[@pos] == "."
+        @pos += 1
+        attribute = ident!
+      end
+      skip_placeable_spaces
+      has_call = @raw[@pos] == "("
+      if name.start_with?("-")
+        raise ParseError, "term attribute is not callable" if has_call && attribute
+        args = has_call ? parse_call_arguments : nil
+        skip_placeable_spaces
+        if @raw[@pos, 2] == "->"
+          raise ParseError, "term value may not be a selector" unless attribute
+          @pos += 2
+          return parse_select([:term_attr, name, attribute], stop)
+        end
+        expect!("}")
+        return attribute ? [:term_attr, name, attribute] : [:term_ref, name, args]
+      elsif UPPERCASE.match?(name)
+        unless has_call
+          raise ParseError, "function reference requires call arguments"
+        end
+        args = parse_call_arguments
+        skip_placeable_spaces
+        if @raw[@pos, 2] == "->"
+          @pos += 2
+          return parse_select([:func_ref, name, args], stop)
+        end
+        expect!("}")
+        return [:func_ref, name, args]
+      else
+        # Message callees are Junk per the grammar.
+        raise ParseError, "message is not callable" if has_call
+        raise ParseError, "message attribute is not callable" if has_call && attribute
+
+        skip_placeable_spaces
+        if @raw[@pos, 2] == "->"
+          @pos += 2
+          element = attribute ? [:message_attr, name, attribute] : [:message_ref, name]
+          return parse_select(element, stop)
+        end
+        expect!("}")
+        return attribute ? [:message_attr, name, attribute] : [:message_ref, name]
+      end
+    end
+
+    # CallArguments := "(" (positional | named)* ")"
+    # Returns { named: {name => element}, positional: [elements] }.
+    def parse_call_arguments
+      expect!("(")
+      named = {}
+      positional = []
+      loop do
+        skip_placeable_spaces
+        break if @raw[@pos] == ")"
+
+        if (m = /\A([A-Za-z][A-Za-z0-9_-]*)[ \t]*:[ \t]*/.match(@raw[@pos..]))
+          @pos += m[0].length
+          named[m[1]] = parse_arg_expression
+        else
+          positional << parse_arg_expression
+        end
+        skip_placeable_spaces
+        if @raw[@pos] == ","
+          @pos += 1
+        elsif @raw[@pos] != ")"
+          raise ParseError, "expected , or ) in call arguments at #{context}"
+        end
+      end
+      expect!(")")
+      { named: named, positional: positional }
+    end
+
+    # Argument values: string/number literals, variables and
+    # references — parsed to the same element shape as placeables.
+    def parse_arg_expression
+      skip_placeable_spaces
+      if @raw[@pos] == '"'
+        return parse_string_literal(skip_close: true)
+      end
+      if @raw[@pos] =~ /[0-9-]/ && @raw[@pos..] =~ /\A-?[0-9]+(\.[0-9]+)?/
+        match = /\A(-?[0-9]+(?:\.[0-9]+)?)/.match(@raw[@pos..])
+        @pos += match[0].length
+        return [:text, match[1]]
+      end
+      if @raw[@pos] == "$"
+        @pos += 1
+        [:var, ident!]
+      elsif (m = /\A[A-Za-z-][A-Za-z0-9_-]*/.match(@raw[@pos..]))
+        @pos += m[0].length
+        [:message_ref, m[0]]
+      else
+        raise ParseError, "unsupported argument at #{context}"
       end
     end
 
     # String literals decode as UTF-16 code units — Fluent semantics:
     # a surrogate pair may straddle two adjacent string literals
     # ({"\uD83D"}{"\uDE02"} is the astral emoji), so the literal keeps
-    # its units and adjacent text merges below.
-    def parse_string_literal
+    # its units and adjacent text merges below. Escapes: \" \\ \uXXXX
+    # and \UXXXXXX (six hex digits).
+    def parse_string_literal(skip_close: false)
       @pos += 1 # opening quote
       units = []
       loop do
@@ -312,6 +450,11 @@ module Rhoella
             raise ParseError, "bad unicode escape" unless hex =~ /\A[0-9A-Fa-f]{4}\z/
             units << hex.to_i(16)
             @pos += 6
+          elsif esc == "U"
+            hex = @raw[@pos + 2, 6]
+            raise ParseError, "bad unicode escape" unless hex =~ /\A[0-9A-Fa-f]{6}\z/
+            units << hex.to_i(16)
+            @pos += 8
           elsif @raw[@pos + 1] && "{}\\\"".include?(esc)
             units << esc.ord
             @pos += 2
@@ -324,11 +467,13 @@ module Rhoella
         end
       end
       skip_placeable_spaces
-      expect!("}")
+      expect!("}") unless skip_close
       [:units, units]
     end
 
-    def parse_select(name, _stop)
+    # SelectExpression := expression "->" variants; the default arm is
+    # mandatory. Variant keys are matched as raw strings.
+    def parse_select(selector, _stop)
       skip_placeable_spaces
       variants = []
       default = nil
@@ -355,7 +500,7 @@ module Rhoella
       end
       raise ParseError, "selector without default arm" if default.nil?
 
-      [:select, name, variants, default]
+      [:select, selector, variants, default]
     end
 
     def ident!
@@ -377,45 +522,130 @@ module Rhoella
     end
   end
 
+  # `messages` maps message ids to Bundle::Message-like pairs
+  # [pattern_elements, {attr => elements}]; `Bundle.format` provides
+  # its own resources to it, and `Rhoella.format` wraps ad-hoc
+  # catalog values in the same shape.
   class Formatter
-    # `messages` maps message ids to ALREADY-PARSED pattern element
-    # arrays; `Bundle.format` parses its own resources into it.
     def initialize(messages, vars)
       @messages = messages
       @vars = vars || {}
     end
 
-    def format_pattern(elements, depth)
-      raise ResolutionError, "message nesting too deep" if depth > Bundle::MAX_DEPTH
-
+    def format_pattern(elements, stack)
       elements.map do |element|
         case element[0]
         when :text then element[1]
+        when :units then decode_units(element[1])
         when :var then format_var(element[1])
-        when :ref then format_ref(element[1], depth)
-        when :select then format_select(element, depth)
+        when :message_ref then format_ref(element[1], stack)
+        when :message_attr then format_attr_ref(element[1], element[2], stack)
+        when :term_ref then format_term(element[1], element[2], stack)
+        when :term_attr then format_term_attr(element[1], element[2], stack)
+        when :func_ref then format_function(element[1], element[2])
+        when :select then format_select(element, stack)
         end
       end.join
     end
 
     private
 
+    def decode_units(units)
+      Parser.decode_units(units)
+    end
+
+    def entry_pattern(entry)
+      entry.is_a?(Bundle::Message) ? entry.pattern : entry[0]
+    end
+
+    def entry_attrs(entry)
+      entry.is_a?(Bundle::Message) ? entry.attributes : entry[1]
+    end
+
     def format_var(name)
       value = @vars[name]
-      value.nil? ? "{#{name}}" : value.to_s
+      value.nil? ? "{ $#{name} }" : value.to_s
     end
 
-    def format_ref(id, depth)
-      elements = @messages[id]
-      raise ResolutionError, "reference to unknown message #{id.inspect}" unless elements
+    def format_ref(id, stack)
+      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
 
-      format_pattern(elements, depth + 1)
+      entry = @messages[id]
+      return "{ #{id} }" unless entry
+
+      format_pattern(entry_pattern(entry), stack + [id])
     end
 
-    def format_select((_tag, name, variants, default), depth)
-      selector = format_var(name)
-      arm = variants.find { |(key, _)| key == selector }
-      format_pattern(arm ? arm[1] : default, depth + 1)
+    def format_attr_ref(id, attr, stack)
+      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
+
+      entry = @messages[id]
+      return "{ #{id}.#{attr} }" unless entry
+
+      elements = entry_attrs(entry)[attr]
+      return "{ #{id}.#{attr} }" unless elements
+
+      format_pattern(elements, stack + [id])
+    end
+
+    def format_term(id, args, stack)
+      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
+
+      entry = @messages[id]
+      return "{ #{id} }" unless entry
+
+      named = args ? args[:named] : {}
+      bound = named.transform_values { |element| render_arg(element, stack) }
+      Formatter.new(@messages, @vars.merge(bound))
+        .format_pattern(entry_pattern(entry), stack + [id])
+    end
+
+    def format_term_attr(id, attr, stack)
+      raise ResolutionError, "cyclic reference to #{id.inspect}" if stack.include?(id)
+
+      entry = @messages[id]
+      return "{ #{id}.#{attr} }" unless entry
+
+      elements = entry_attrs(entry)[attr]
+      return "{ #{id}.#{attr} }" unless elements
+
+      format_pattern(elements, stack + [id])
+    end
+
+    # A minimal engine registers no builtins: a function reference
+    # renders its own source form, arguments un-evaluated.
+    def format_function(name, args)
+      rendered = args[:positional].map { |e| arg_source(e) }
+      named = args[:named].map { |k, v| "#{k}: #{arg_source(v)}" }
+      all = rendered + named
+      "{ #{name}(#{all.join(', ')}) }"
+    end
+
+    def arg_source(element)
+      case element[0]
+      when :var then "$#{element[1]}"
+      when :text then element[1]
+      when :units then "\"#{Parser.decode_units(element[1])}\""
+      else "$?"
+      end
+    end
+
+    def format_select((_tag, selector, variants, default), stack)
+      value = render_arg(selector, stack)
+      arm = variants.find { |(key, _)| key == value }
+      format_pattern(arm ? arm[1] : default, stack)
+    end
+
+    def render_arg(element, stack)
+      case element[0]
+      when :var then format_var(element[1])
+      when :text then element[1]
+      when :message_ref
+        entry = @messages[element[1]]
+        entry ? format_pattern(entry_pattern(entry), stack + [element[1]]) : "{ #{element[1]} }"
+      else
+        format_pattern([element], stack)
+      end
     end
   end
 end

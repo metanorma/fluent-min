@@ -7,6 +7,7 @@
 require "json"
 require_relative "../reference/ruby/rhoella"
 
+# Optional fourth element: resource file (default: core.ftl).
 CORE_CASES = [
   ["hello", "hello", {"name" => "TSE"}],
   ["hello-missing-var", "hello", {}],
@@ -23,13 +24,23 @@ CORE_CASES = [
   ["empty", "empty", {}],
   ["only-continuation", "only-continuation", {}],
   ["trailing-space", "trailing-space", {}],
+  ["term-param", "term-param", {}, "testsuite/semantics/resources/features.ftl"],
+  ["msg-attr-ref", "msg-attr-ref", {}, "testsuite/semantics/resources/features.ftl"],
+  ["term-attr-ref", "term-attr-ref", {}, "testsuite/semantics/resources/features.ftl"],
+  ["attr-selector", "attr-selector", {}, "testsuite/semantics/resources/features.ftl"],
+  ["missing-attr-ref", "missing-attr-ref", {}, "testsuite/semantics/resources/features.ftl"],
+  ["func-unknown", "func-unknown", {"n" => 3}, "testsuite/semantics/resources/features.ftl"],
+  ["func-missing-var", "func-missing-var", {}, "testsuite/semantics/resources/features.ftl"],
+  ["unicode-U-escape", "unicode-U-escape", {}, "testsuite/semantics/resources/features.ftl"],
+  ["unicode-u-escape", "unicode-u-escape", {}, "testsuite/semantics/resources/features.ftl"],
+  ["deep-chain", "deep1", {}, "testsuite/semantics/resources/depth.ftl"],
 ].freeze
 
 ERROR_CASES = [
   ["unknown-message", "testsuite/semantics/resources/core.ftl", "unknown-message"],
   ["cycle-a", "testsuite/semantics/resources/cycle.ftl", "cycle-a"],
   ["cycle-b", "testsuite/semantics/resources/cycle.ftl", "cycle-b"],
-  ["too-deep", "testsuite/semantics/resources/depth.ftl", "deep1"],
+  ["self-cycle", "testsuite/semantics/resources/features.ftl", "self-cycle"],
   ["select-without-default", "testsuite/semantics/resources/select-no-default.ftl", "bad-select"],
 ].freeze
 
@@ -42,8 +53,9 @@ def format_or_error(resource, id, vars)
   end
 end
 
-core = CORE_CASES.to_h do |case_id, message_id, vars|
-  [case_id, format_or_error("testsuite/semantics/resources/core.ftl", message_id, vars)]
+core = CORE_CASES.to_h do |case_id, message_id, vars, resource|
+  [case_id, format_or_error(resource || "testsuite/semantics/resources/core.ftl",
+                             message_id, vars)]
 end
 File.write("testsuite/semantics/expected/core.json", JSON.pretty_generate(core))
 
