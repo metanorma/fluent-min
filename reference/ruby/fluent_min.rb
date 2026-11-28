@@ -25,8 +25,9 @@ module FluentMin
   # pattern and resolves it against the variable bag. The entry point
   # for hosts whose catalogs live outside FTL resources (e.g. label
   # vocabularies carrying message values).
-  def self.format(pattern, vars = {})
-    Formatter.new({}, vars).format_pattern(Parser.pattern_of(pattern), 0)
+  def self.format(pattern, vars = {}, messages: {})
+    table = messages.transform_values { |value| Parser.pattern_of(value) }
+    Formatter.new(table, vars).format_pattern(Parser.pattern_of(pattern), 0)
   end
 
   class Bundle
@@ -47,7 +48,8 @@ module FluentMin
       message = @messages[id]
       raise ResolutionError, "unknown message #{id.inspect}" unless message
 
-      Formatter.new(@messages, vars).format_pattern(message.pattern, 0)
+      table = @messages.transform_values(&:pattern)
+      Formatter.new(table, vars).format_pattern(message.pattern, 0)
     end
 
     Message = Struct.new(:id, :pattern, keyword_init: true)
@@ -224,6 +226,8 @@ module FluentMin
   end
 
   class Formatter
+    # `messages` maps message ids to ALREADY-PARSED pattern element
+    # arrays; `Bundle.format` parses its own resources into it.
     def initialize(messages, vars)
       @messages = messages
       @vars = vars || {}
@@ -250,10 +254,10 @@ module FluentMin
     end
 
     def format_ref(id, depth)
-      message = @messages[id]
-      raise ResolutionError, "reference to unknown message #{id.inspect}" unless message
+      elements = @messages[id]
+      raise ResolutionError, "reference to unknown message #{id.inspect}" unless elements
 
-      format_pattern(message.pattern, depth + 1)
+      format_pattern(elements, depth + 1)
     end
 
     def format_select((_tag, name, variants, default), depth)
