@@ -22,6 +22,6 @@
   "select-without-default": {
     "message": "bad-select",
     "vars": {},
-    "error": "ParseError"
+    "error": "ResolutionError"
   }
 }
