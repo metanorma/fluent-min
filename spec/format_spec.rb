@@ -29,8 +29,48 @@ RSpec.describe Rhoella do
     expect(described_class.format("{\"\\uD83D\"}{\"\\uDE02\"}")).to eq("😂")
   end
 
-  it "raises on references outside the catalog" do
-    expect { described_class.format("{ nowhere }") }
-      .to raise_error(Rhoella::ResolutionError, /nowhere/)
+  it "falls back to the literal source for references outside the catalog" do
+    expect(described_class.format("See { nowhere } here")).to eq("See { nowhere } here")
+  end
+
+  it "raises on unknown top-level messages in a bundle" do
+    bundle = Rhoella::Bundle.new
+    expect { bundle.format("absent") }
+      .to raise_error(Rhoella::ResolutionError, /absent/)
+  end
+
+  it "resolves term parameters and member references" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      -product = Metanorma
+      intro = See { key.attr } details.
+      key = Welcome to { -product(full: "ISO") }.
+        .attr = the introduction
+    FTL
+    expect(bundle.format("key")).to eq("Welcome to Metanorma.")
+    expect(bundle.format("intro")).to eq("See the introduction details.")
+  end
+
+  it "renders missing variables and unknown functions as source fallbacks" do
+    expect(described_class.format("Hi { $absent }", {})).to eq("Hi { $absent }")
+    expect(described_class.format("N { NUMBER($n, min: 2) }", "n" => 3))
+      .to eq("N { NUMBER($n, min: 2) }")
+  end
+
+  it "detects reference cycles instead of failing on depth" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      a = { b }
+      b = { c }
+      c = { a }
+      deep1 = 1
+      deep2 = { deep1 }
+      deep3 = { deep2 }
+      deep4 = { deep3 }
+      deep5 = { deep4 }
+      deep6 = { deep5 }
+      deep7 = { deep6 }
+      deep8 = { deep7 }
+    FTL
+    expect { bundle.format("a") }.to raise_error(Rhoella::ResolutionError, /cyclic/)
+    expect(bundle.format("deep8")).to eq("1")
   end
 end
