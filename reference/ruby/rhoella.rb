@@ -25,9 +25,12 @@ module Rhoella
   # pattern and resolves it against the variable bag. The entry point
   # for hosts whose catalogs live outside FTL resources (e.g. label
   # vocabularies carrying message values).
-  def self.format(pattern, vars = {}, messages: {})
-    table = messages.transform_values { |value| Parser.pattern_of(value) }
-    Formatter.new(table, vars).format_pattern(Parser.pattern_of(pattern), 0)
+  def self.format(pattern, vars = {}, messages = {})
+    table = messages.transform_values do |value|
+      Parser.new(value).parse_elements(stop: nil)
+    end
+    Formatter.new(table, vars).format_pattern(
+      Parser.new(pattern).parse_elements(stop: nil), 0)
   end
 
   class Bundle
