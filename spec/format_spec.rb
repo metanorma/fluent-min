@@ -30,7 +30,7 @@ RSpec.describe Rhoella do
   end
 
   it "falls back to the literal source for references outside the catalog" do
-    expect(described_class.format("See { nowhere } here")).to eq("See { nowhere } here")
+    expect(described_class.format("See { nowhere } here")).to eq("See {nowhere} here")
   end
 
   it "raises on unknown top-level messages in a bundle" do
@@ -51,12 +51,12 @@ RSpec.describe Rhoella do
   end
 
   it "renders missing variables and unknown functions as source fallbacks" do
-    expect(described_class.format("Hi { $absent }", {})).to eq("Hi { $absent }")
+    expect(described_class.format("Hi { $absent }", {})).to eq("Hi {$absent}")
     expect(described_class.format("N { NUMBER($n, min: 2) }", "n" => 3))
-      .to eq("N { NUMBER($n, min: 2) }")
+      .to eq("N {NUMBER()}")
   end
 
-  it "detects reference cycles instead of failing on depth" do
+  it "falls back to the source form on reference cycles and keeps resolving" do
     bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
       a = { b }
       b = { c }
@@ -70,7 +70,17 @@ RSpec.describe Rhoella do
       deep7 = { deep6 }
       deep8 = { deep7 }
     FTL
-    expect { bundle.format("a") }.to raise_error(Rhoella::ResolutionError, /cyclic/)
+    expect(bundle.format("a")).to eq("{a}")
     expect(bundle.format("deep8")).to eq("1")
+  end
+
+  it "does not leak outer variables into term resolution" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      -named = { $name } Metanorma
+      shadowed = { -named }
+      bound = { -named(name: "ISO") }
+    FTL
+    expect(bundle.format("shadowed", "name" => "EXTERNAL")).to eq("{$name} Metanorma")
+    expect(bundle.format("bound", "name" => "EXTERNAL")).to eq("ISO Metanorma")
   end
 end
