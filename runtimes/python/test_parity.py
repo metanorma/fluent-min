@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fluent_min import Bundle, Error
+from rhoella import Bundle, Error
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,7 +37,7 @@ def upstream_conformance():
             ours = "accept"
         except Error:
             ours = "reject"
-        assert ours == entry["fluent_min"], f"{name}: classification drift"
+        assert ours == entry["rhoella"], f"{name}: classification drift"
     print(f"python upstream conformance: {len(manifest)} fixtures match")
 
 

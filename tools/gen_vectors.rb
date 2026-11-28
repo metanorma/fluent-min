@@ -5,7 +5,7 @@
 # testsuite/semantics/expected/core.json and testsuite/semantics/expected/errors.json.
 
 require "json"
-require_relative "../reference/ruby/fluent_min"
+require_relative "../reference/ruby/rhoella"
 
 CORE_CASES = [
   ["hello", "hello", {"name" => "TSE"}],
@@ -35,9 +35,9 @@ ERROR_CASES = [
 
 def format_or_error(resource, id, vars)
   begin
-    bundle = FluentMin::Bundle.new.add_resource(File.read(resource))
+    bundle = Rhoella::Bundle.new.add_resource(File.read(resource))
     {"message" => id, "vars" => vars, "expected" => bundle.format(id, vars)}
-  rescue FluentMin::Error => e
+  rescue Rhoella::Error => e
     {"message" => id, "vars" => vars, "error" => e.class.name.split("::").last}
   end
 end
