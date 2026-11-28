@@ -7,11 +7,13 @@ oldest root — a stream of well-formed labels. Single implementation
 semantic, four runtimes:
 
 - `reference/ruby` — the Ruby reference; the arbiter that generates the
-  conformance vectors
-- `runtimes/python` — Python port
-- `runtimes/rust` — Rust port
-- `runtimes/typescript` — TypeScript port (engine core has no platform
-  APIs; wasm-ready)
+  conformance vectors, and the published `rhoella` gem
+- sibling libraries, each vendoring this testsuite at a pinned ref and
+  running their own parity + conformance CI:
+  [rhoella/rhoella-py](https://github.com/rhoella/rhoella-py) (Python),
+  [rhoella/rhoella-rs](https://github.com/rhoella/rhoella-rs) (Rust),
+  [rhoella/rhoella-ts](https://github.com/rhoella/rhoella-ts)
+  (TypeScript, wasm-deployable pure core)
 
 ## Supported syntax (the Fluent subset Metanorma needs)
 
