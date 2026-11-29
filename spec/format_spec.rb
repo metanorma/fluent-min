@@ -33,6 +33,13 @@ RSpec.describe Rhoella do
     expect(described_class.format("See { nowhere } here")).to eq("See {nowhere} here")
   end
 
+  it "lists a pattern's message and term references" do
+    expect(Rhoella::Parser.new(
+      "See { intro } and { key.attr } with { -t(k: 1) } { $v } " \
+      "{ $sel -> [x] { deep } *[o] { -other } }",
+    ).references).to eq(%w[intro key -t deep -other])
+  end
+
   it "raises on unknown top-level messages in a bundle" do
     bundle = Rhoella::Bundle.new
     expect { bundle.format("absent") }
