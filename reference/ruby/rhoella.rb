@@ -215,6 +215,31 @@ module Rhoella
       @pos = 0
     end
 
+    # Static analysis: the message and term ids this pattern references
+    # (message ids bare, term ids with their leading dash, member
+    # attributes stripped), including selectors. Strict hosts walk this
+    # against their catalog to fail loudly on unknown references — the
+    # engine itself renders unknown references softly, per the upstream
+    # fallback fixtures.
+    def references
+      refs = []
+      walk_references = lambda do |elements|
+        elements.each do |element|
+          case element[0]
+          when :message_ref then refs << element[1]
+          when :message_attr, :term_attr then refs << element[1]
+          when :term_ref then refs << element[1]
+          when :select
+            walk_references.call([element[1]])
+            element[2].each { |(_, arm_elements)| walk_references.call(arm_elements) }
+            walk_references.call(element[3])
+          end
+        end
+      end
+      walk_references.call(parse_elements(stop: nil))
+      refs.uniq
+    end
+
     def parse_elements(stop:)
       elements = []
       buffer = +""
