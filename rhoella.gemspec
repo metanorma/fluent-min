@@ -4,7 +4,7 @@ require_relative "reference/ruby/rhoella"
 
 Gem::Specification.new do |spec|
   spec.name = "rhoella"
-  spec.version = "0.1.1"
+  spec.version = "0.1.2"
   spec.authors = ["Metanorma"]
   spec.email = ["open.source@ribose.com"]
   spec.summary = "Rhoella: a minimal Fluent (FTL) engine for Metanorma"
