@@ -81,7 +81,10 @@ fn main() {
     let t2 = Instant::now();
     for _ in 0..format_iters {
         for id in &ids {
-            sink += bundle.format(id, &vv, None).map(|s| s.len()).unwrap_or(0);
+            sink += bundle
+                .format(id, &vv, None)
+                .map(|value| value.map(|s| s.len()).unwrap_or(0))
+                .unwrap_or(0);
         }
     }
     let t3 = Instant::now();
