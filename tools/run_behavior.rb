@@ -18,8 +18,10 @@
 #                 runtime functions (CONCAT, SUM, IDENTITY) are
 #                 registered by this harness; the class stays in the
 #                 report to show the count at zero
-#   plural      — CLDR plural-category matching ([one]/[other]) for
-#                 numeric selectors; exact-match cases run
+#   plural      — resolved: CLDR plural categories (operand extraction
+#                 plus the vendored compact rule strings, no ICU) match
+#                 [one]/[other]-style keys for numeric selectors; the
+#                 class stays in the report to show the count at zero
 #   isolation   — U+2068/U+2069 placeable isolation
 #   null-value  — the upstream divergence where fluent-rs returns the
 #                 null value for a direct format of a no-value message
@@ -33,7 +35,8 @@
 # Usage: ruby tools/run_behavior.rb
 
 require "yaml"
-require_relative "../reference/ruby/rhoella"
+$LOAD_PATH.unshift(File.expand_path("../reference/ruby", __dir__))
+require "rhoella"
 
 BEHAVIOR_DIR = File.expand_path("../testsuite/upstream/behavior", __dir__)
 
@@ -59,22 +62,6 @@ PENDING_SUITES = {
   "isolating" => :isolation,
   "values_format" => :null_value,
 }.freeze
-
-# Asserts whose matching relies on CLDR plural categories: a number
-# selector matching [one] needs plural rules. The marker list catches
-# most phrasings; the path rule catches the rest ("a number literal
-# selector matching a plural category" in literals, the whole
-# "plural categories" sub-suite of select_expression).
-PLURAL_SKIP_MARKERS = [
-  "matches plural categories",
-  "matches the plural category",
-  "can match plural categories",
-  "the plural category forms",
-].freeze
-
-def plural_category_path?(path)
-  path.downcase.include?("plural categor")
-end
 
 # Upstream divergence: a direct format of a no-value message raises in
 # the minimal engine, returns null in fluent.js, and renders "Foo" in
@@ -116,8 +103,6 @@ def skip_class(path, test, assert)
   return :upstream, "fixture skip flag" if test["skip"] || assert["skip"]
 
   down = test["name"].downcase
-  return :plural, nil if PLURAL_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
-  return :plural, nil if plural_category_path?(path)
   return :null_value, nil if NULL_VALUE_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
 
   nil
@@ -143,9 +128,10 @@ end
 
 # A fresh bundle per test, configured from the fixture's effective
 # bundle config: declared functions are registered (default-registry
-# NUMBER, or the harness implementation).
+# NUMBER, or the harness implementation); the locale list drives the
+# CLDR plural-category lookup.
 def build_bundle(config)
-  bundle = Rhoella::Bundle.new
+  bundle = Rhoella::Bundle.new(locales: config.fetch("locales", Rhoella::Bundle::DEFAULT_LOCALES))
   config.fetch("functions", []).each do |name|
     impl = Rhoella::Functions::DEFAULT[name] || HARNESS_FUNCTIONS[name]
     raise "no implementation for fixture function #{name}" unless impl

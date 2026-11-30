@@ -62,6 +62,11 @@ module Rhoella
     DEFAULT = { "NUMBER" => NUMBER }.freeze
   end
 
+  # CLDR cardinal plural rules (vendored compact rule strings, no ICU):
+  # the selector engine resolves [one]/[other]-style variant keys
+  # against the bundle locale.
+  autoload :PluralRules, "rhoella/plural_rules"
+
 
   # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
   #
@@ -103,10 +108,13 @@ module Rhoella
   end
 
   class Bundle
-    attr_reader :messages, :functions
+    DEFAULT_LOCALES = ["en-US"].freeze
 
-    def initialize(functions: Functions::DEFAULT.dup)
+    attr_reader :messages, :functions, :locales
+
+    def initialize(locales: DEFAULT_LOCALES.dup, functions: Functions::DEFAULT.dup)
       @messages = {}
+      @locales = locales
       @functions = functions
     end
 
@@ -136,7 +144,8 @@ module Rhoella
       raise ResolutionError, "message #{id.inspect} has no value" if pattern.nil?
 
       stack = attribute ? [] : [id]
-      Formatter.new(@messages, vars, functions: @functions).format_pattern(pattern, stack)
+      Formatter.new(@messages, vars, functions: @functions,
+                                    locale: @locales.first).format_pattern(pattern, stack)
     end
 
     Message = Struct.new(:id, :pattern, :attributes, keyword_init: true)
@@ -683,11 +692,12 @@ module Rhoella
   class Formatter
     attr_reader :budget
 
-    def initialize(messages, vars, budget = nil, functions: {})
+    def initialize(messages, vars, budget = nil, functions: {}, locale: "en-US")
       @messages = messages
       @vars = vars || {}
       @budget = budget || Budget.new
       @functions = functions
+      @locale = locale
     end
 
     def format_pattern(elements, stack)
@@ -762,7 +772,7 @@ module Rhoella
       # only the call arguments are visible inside.
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget, functions: @functions)
+      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale)
         .format_pattern(entry_pattern(entry), stack + [id])
     end
 
@@ -780,7 +790,7 @@ module Rhoella
       # term references (upstream: {-ship.gender(style: "chicago")}).
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget, functions: @functions)
+      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale)
         .format_pattern(elements, stack + [cycle_key])
     end
 
@@ -801,10 +811,22 @@ module Rhoella
       "#{name}()"
     end
 
+    # Select matching: exact string equality first; then — per Fluent —
+    # a numeric selector value falls back to the CLDR plural category
+    # for the bundle locale ([one]/[other]-style keys); the default arm
+    # is mandatory and matches last.
     def format_select((_tag, selector, variants, default), stack)
       value = render_arg(selector, stack)
       arm = variants.find { |(key, _)| key == value }
+      arm ||= plural_arm(variants, value)
       format_pattern(arm ? arm[1] : default, stack)
+    end
+
+    def plural_arm(variants, value)
+      return unless value.match?(/\A-?\d+(?:\.\d+)?\z/)
+
+      category = PluralRules.category(value, @locale)
+      variants.find { |(key, _)| key == category }
     end
 
     def render_arg(element, stack)

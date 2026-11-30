@@ -118,6 +118,34 @@ RSpec.describe Rhoella do
       .to eq("N NUMBER()")
   end
 
+  it "matches plural categories for numeric selectors" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      items = { $count ->
+          [one] One item
+         *[other] Many items
+      }
+      exact = { $count ->
+          [3] Exactly three
+         *[other] Many items
+      }
+    FTL
+    expect(bundle.format("items", "count" => 1)).to eq("One item")
+    expect(bundle.format("items", "count" => 2)).to eq("Many items")
+    expect(bundle.format("items", "count" => 1.5)).to eq("Many items")
+    expect(bundle.format("items", "count" => 1.0)).to eq("Many items")
+    expect(bundle.format("items", "count" => "one")).to eq("One item")
+    expect(bundle.format("exact", "count" => 3)).to eq("Exactly three")
+  end
+
+  it "routes plural categories through the bundle locale" do
+    bundle = Rhoella::Bundle.new(locales: ["en-US"])
+    expect(bundle.locales).to eq(["en-US"])
+    expect(Rhoella::PluralRules.category("1", "en-US")).to eq("one")
+    expect(Rhoella::PluralRules.category("0", "en-US")).to eq("other")
+    expect(Rhoella::PluralRules.category("1.0", "en-US")).to eq("other")
+    expect(Rhoella::PluralRules.category("21", "en")).to eq("other")
+  end
+
   it "falls back to the source form on reference cycles and keeps resolving" do
     bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
       a = { b }
