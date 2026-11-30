@@ -64,7 +64,7 @@ invalid arguments (rendered as the `FN()` argument-error fallback). An
 unregistered name renders the `{FN()}` unknown-function fallback, per
 upstream.
 
-## The sealed CLDR package (vendor/cldr/)
+## The sealed CLDR package (the optional rhoella-cldr data gem)
 
 The locale data is a sealed package baked offline from
 unicode-org/cldr-json at a pinned release (CLDR 49 as shipped — the pin
@@ -81,6 +81,33 @@ deliberate, release-pinned act. The twitter_cldr equivalence sweep
 (`ruby tools/verify_cldr.rb --twitter`, local — twitter_cldr is not a
 dependency) pins the retirement evidence: en/ja/zh spellout, ordinals,
 calendars and plurals byte-identical against twitter_cldr 6.14.
+
+**The engine ships CODE only** (the owner's architecture decision,
+rhoella#24): the data is the OPTIONAL
+[rhoella/rhoella-cldr](https://github.com/rhoella/rhoella-cldr)
+package. The loader resolves it in a fixed order:
+
+1. the explicit path (`Rhoella::Cldr.data_path = dir`),
+2. the installed `rhoella-cldr` gem (lazy `require
+   "rhoella/cldr/data"` — silently skipped when absent, then
+   `Rhoella::Cldr::Data::PATH`),
+3. `ENV["RHOELLA_CLDR_DATA"]`,
+4. otherwise the locale functions raise `Rhoella::CldrError` naming the
+   remedy: install the rhoella-cldr gem (or set `RHOELLA_CLDR_DATA`, or
+   pass `Rhoella::Cldr.data_path = ...`).
+
+Install both when the locale surfaces are needed:
+
+```
+gem "rhoella"
+gem "rhoella-cldr"
+```
+
+Pattern resolution without the locale surfaces — messages, variables,
+NUMBER, exact-string selects — never reads the package. The monorepo's
+committed `vendor/cldr/` remains the dev/test fixture (the sealed
+bytes); CI diffs it against the published rhoella-cldr tag so the
+fixture and the package can never drift.
 
 The engine API (Kaleidl-style module functions): `Rhoella.spellout(n,
 locale:, ruleset:)`, `Rhoella.ordinal(n, locale:, ruleset:)`,

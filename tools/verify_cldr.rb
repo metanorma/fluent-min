@@ -27,6 +27,11 @@ require "json"
 $LOAD_PATH.unshift(File.expand_path("../reference/ruby", __dir__))
 require "rhoella"
 
+# The committed vendor/cldr/ tree is the dev fixture; the loader resolves
+# the installed rhoella-cldr gem / ENV when no explicit path is given.
+# This tool verifies THE FIXTURE, so it points the loader at it.
+Rhoella::Cldr.data_path = File.expand_path("../vendor/cldr", __dir__)
+
 GATE_LOCALES = %w[en ja zh].freeze
 
 # The comparison corpus: dense low range plus the landmark magnitudes

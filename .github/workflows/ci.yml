@@ -8,11 +8,22 @@ on:
 jobs:
   ruby:
     runs-on: ubuntu-latest
+    env:
+      # The dev fixture must match the published data package: the
+      # rhoella/rhoella-cldr tag whose sealed artifacts the monorepo's
+      # vendor/cldr/ copy is byte-identical to (rhoella-ts's
+      # testsuite-diff-gate pattern).
+      CLDR_PACKAGE_REF: "v0.1.0"
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
+      - name: The vendor/cldr fixture matches rhoella/rhoella-cldr at $CLDR_PACKAGE_REF
+        run: |
+          git clone --depth 1 --branch "$CLDR_PACKAGE_REF" \
+            https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
+          diff -r -x .git vendor/cldr ../rhoella-cldr/data
       - name: Regenerate the vectors and require them byte-identical
         run: |
           ruby tools/gen_vectors.rb

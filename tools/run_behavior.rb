@@ -58,6 +58,12 @@ require "yaml"
 $LOAD_PATH.unshift(File.expand_path("../reference/ruby", __dir__))
 require "rhoella"
 
+# The committed vendor/cldr/ tree is the dev fixture; the loader resolves
+# the installed rhoella-cldr gem / ENV when no explicit path is given.
+# Behavior fixtures carry numeric selects (the plural arm), so they point
+# at the fixture explicitly.
+Rhoella::Cldr.data_path = File.expand_path("../vendor/cldr", __dir__)
+
 BEHAVIOR_DIR = File.expand_path("../testsuite/upstream/behavior", __dir__)
 
 # The fixture suite's own defaults (defaults.yaml: useIsolating false,

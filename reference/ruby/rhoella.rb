@@ -124,9 +124,13 @@ module Rhoella
     }.freeze
   end
 
-  # The sealed CLDR package (vendor/cldr/) and the RBNF evaluator:
-  # lazy, checksum-verified loads of the baked locale data — spellout,
-  # ordinals, calendar symbols, list patterns, plural rules.
+  # The sealed CLDR data package (the optional rhoella-cldr companion
+  # gem — resolved by explicit path, the installed gem, or
+  # ENV["RHOELLA_CLDR_DATA"]) and the RBNF evaluator: lazy,
+  # checksum-verified loads of the baked locale data — spellout,
+  # ordinals, calendar symbols, list patterns, plural rules. Only the
+  # locale surfaces (and the numeric plural SELECT arm) read it;
+  # resolution without them never touches the package.
   autoload :Cldr, "rhoella/cldr"
   autoload :Rbnf, "rhoella/rbnf"
 

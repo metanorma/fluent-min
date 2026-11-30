@@ -4,21 +4,50 @@ require "digest"
 require "json"
 
 module Rhoella
-  # The sealed CLDR data package loader (vendor/cldr/): compact JSON
-  # artifacts baked offline from unicode-org/cldr-json at the release
-  # pinned in manifest.json (CLDR 49 as shipped — see tools/bake_cldr.rb
-  # for the pipeline). Every read is lazy and checksum-verified against
-  # the manifest seal; a corrupted or stale artifact raises CldrError
-  # instead of silently serving wrong locale data (the normative-output
-  # law). No side effects at require: the first load happens on first
-  # use, artifacts are parsed once and deep-frozen.
+  # The sealed CLDR data package loader and the RBNF evaluator: lazy,
+  # checksum-verified loads of the baked locale data — spellout,
+  # ordinals, calendar symbols, list patterns, plural rules.
+  #
+  # The engine ships CODE only. The data is the OPTIONAL rhoella-cldr
+  # companion package (the owner's architecture decision, rhoella#24),
+  # resolved in a fixed order: the explicit path (Rhoella::Cldr.data_path
+  # =), the installed rhoella-cldr gem (lazy require — silently skipped
+  # when absent), ENV["RHOELLA_CLDR_DATA"]; none found → CldrError with
+  # the install hint, on first use. Only the locale surfaces read the
+  # package (spellout/ordinals/list/plural categories/calendar symbols —
+  # the numeric plural SELECT arm included); pattern resolution without
+  # them never touches it. The monorepo's committed
+  # vendor/cldr/ is the dev/test fixture — specs and CI point the loader
+  # at it explicitly.
   module Cldr
-    DATA_DIR = File.expand_path("../../../vendor/cldr", __dir__)
+    # The remedy named when no data source resolves.
+    MISSING_PACKAGE_MESSAGE = "no CLDR data package found — install the rhoella-cldr gem " \
+      "(or set RHOELLA_CLDR_DATA, or pass Rhoella::Cldr.data_path = ...)".freeze
 
     # The conjunction option name → the baked listPattern type.
     LIST_TYPES = { "and" => "standard", "or" => "or", "unit" => "unit" }.freeze
 
     class << self
+      # The explicit data-path seam (hosts/tests): point the loader at a
+      # sealed package directory, bypassing the gem/ENV resolution.
+      # Resets the resolved path and the derived caches (the per-dir
+      # artifact caches survive — the seal is immutable).
+      def data_path=(path)
+        @data_path = path
+        reset!
+      end
+
+      # Clear resolution and the caches derived from it (hosts/tests
+      # manipulating ENV call this; data_path= does it internally).
+      def reset!
+        @data_dir = nil
+        @calendar_locales = nil
+        @list_locales = nil
+        @rbnf_locales = nil
+        @groups = nil
+        nil
+      end
+
       # The pinned CLDR release the package was baked from.
       def release
         manifest["cldr_release"]
@@ -130,22 +159,63 @@ module Rhoella
 
       private
 
+      # The resolved package directory, in the fixed resolution order:
+      # explicit path → installed rhoella-cldr gem → ENV. An absent
+      # source (nonexistent path) falls through to the next one; when
+      # nothing resolves, the install hint raises. A source that exists
+      # but does not carry the seal is broken — loud CldrError naming
+      # it, never a silent substitution of different data.
+      def data_dir
+        @data_dir ||= begin
+          resolved = [@data_path, gem_data_path, ENV["RHOELLA_CLDR_DATA"]].compact.filter_map do |c|
+            expanded = File.expand_path(c)
+            next unless File.exist?(expanded)
+            raise CldrError, broken_path_message(expanded) unless package?(expanded)
+
+            expanded
+          end.first
+          resolved or raise CldrError, MISSING_PACKAGE_MESSAGE
+        end
+      end
+
+      def package?(candidate)
+        File.file?(File.join(candidate, "manifest.json"))
+      end
+
+      # The installed rhoella-cldr data gem: lazily required, silently
+      # skipped when the gem is absent (LoadError — the
+      # optional-companion law).
+      def gem_data_path
+        require "rhoella/cldr/data"
+        Rhoella::Cldr::Data::PATH
+      rescue LoadError
+        nil
+      end
+
+      def broken_path_message(path)
+        "the CLDR data path #{path.inspect} carries no manifest.json — not a sealed package " \
+          "(point data_path:/RHOELLA_CLDR_DATA at the package directory, or reinstall the " \
+          "rhoella-cldr gem)"
+      end
+
       def manifest
-        @manifest ||= JSON.parse(File.read(File.join(DATA_DIR, "manifest.json")))
+        (@manifests ||= {})[data_dir] ||=
+          JSON.parse(File.read(File.join(data_dir, "manifest.json")))
       end
 
       def load_artifact(path)
-        (@artifacts ||= {})[path] ||= begin
+        dir = data_dir
+        ((@artifacts ||= {})[dir] ||= {})[path] ||= begin
           entry = manifest.dig("artifacts", path)
           raise CldrError, "artifact #{path.inspect} is not in the package manifest" unless entry
 
-          actual = Digest::SHA256.file(File.join(DATA_DIR, path)).hexdigest
+          actual = Digest::SHA256.file(File.join(dir, path)).hexdigest
           unless actual == entry["sha256"]
             raise CldrError, "checksum mismatch for #{path.inspect}: " \
                              "expected #{entry['sha256']}, got #{actual} — the sealed " \
                              "package was modified; re-run tools/bake_cldr.rb"
           end
-          deep_freeze(JSON.parse(File.read(File.join(DATA_DIR, path))))
+          deep_freeze(JSON.parse(File.read(File.join(dir, path))))
         end
       end
 

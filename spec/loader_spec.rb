@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require "rhoella"
+
+# The loader seam (the owner's architecture decision, rhoella#24): the
+# gem ships CODE only; the CLDR data is the OPTIONAL rhoella-cldr
+# companion. The resolution order — explicit path, installed
+# rhoella-cldr gem, ENV["RHOELLA_CLDR_DATA"] — and the data-absent
+# state: the locale functions raise the named CldrError with the
+# install hint, while core Fluent resolution keeps working untouched.
+RSpec.describe "the Rhoella::Cldr loader seam" do
+  FIXTURE = File.expand_path("../vendor/cldr", __dir__)
+  ABSENT = File.join(Dir.mktmpdir("rhoella-absent"), "no-such-package")
+
+  before do
+    # Each example starts from the resolution it is testing: no explicit
+    # path, no ENV — the gem step resolves to nil in the bundle (the
+    # data gem is not a declared dependency of the test bundle).
+    Rhoella::Cldr.data_path = nil
+    ENV.delete("RHOELLA_CLDR_DATA")
+  end
+
+  after do
+    ENV.delete("RHOELLA_CLDR_DATA")
+    Rhoella::Cldr.data_path = FIXTURE
+  end
+
+  it "serves the locale functions through an explicit data_path" do
+    Rhoella::Cldr.data_path = FIXTURE
+    expect(Rhoella.spellout(42, locale: "en")).to eq("forty-two")
+    expect(Rhoella::Cldr.release).to eq("49.0.0")
+  end
+
+  it "serves the locale functions through RHOELLA_CLDR_DATA" do
+    ENV["RHOELLA_CLDR_DATA"] = FIXTURE
+    expect(Rhoella.spellout(42, locale: "ja")).to eq("四十二")
+    expect(Rhoella.ordinal(1, locale: "en")).to eq("first")
+    expect(Rhoella.list(%w[a b c])).to eq("a, b, and c")
+    expect(Rhoella.plural_category(1, "en")).to eq("one")
+    expect(Rhoella.calendar_symbols("en").dig("months", "format", "wide", "1")).to eq("January")
+  end
+
+  it "prefers the explicit data_path over ENV" do
+    ENV["RHOELLA_CLDR_DATA"] = ABSENT
+    Rhoella::Cldr.data_path = FIXTURE
+    expect(Rhoella.spellout(1, locale: "en")).to eq("one")
+  end
+
+  it "raises the named install hint when no data source resolves" do
+    Rhoella::Cldr.data_path = ABSENT
+    expect { Rhoella.spellout(42, locale: "en") }.to raise_error(
+      Rhoella::CldrError,
+      /no CLDR data package found — install the rhoella-cldr gem \(or set RHOELLA_CLDR_DATA, or pass Rhoella::Cldr\.data_path = \.\.\.\)/
+    )
+  end
+
+  it "raises the install hint for the module-level locale surface, per call" do
+    Rhoella::Cldr.data_path = ABSENT
+    aggregate_failures do
+      expect { Rhoella.ordinal(1) }.to raise_error(Rhoella::CldrError, /rhoella-cldr/)
+      expect { Rhoella.list(["a"]) }.to raise_error(Rhoella::CldrError, /rhoella-cldr/)
+      expect { Rhoella.plural_category(1, "en") }.to raise_error(Rhoella::CldrError, /rhoella-cldr/)
+      expect { Rhoella.calendar_symbols("en") }.to raise_error(Rhoella::CldrError, /rhoella-cldr/)
+    end
+  end
+
+  it "keeps package-free Fluent resolution working with the data absent" do
+    Rhoella::Cldr.data_path = ABSENT
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      greeting = Hello, { $name }!
+      pick = { $tier -> [gold] gold *[other] standard }
+    FTL
+    expect(bundle.format("greeting", "name" => "rhoella")).to eq("Hello, rhoella!")
+    expect(bundle.format("pick", "tier" => "silver")).to eq("standard")
+    expect(Rhoella.format("{ NUMBER($n) }", { "n" => "1234.5" })).to eq("1,234.5")
+  end
+
+  it "raises the named error for the numeric plural SELECT arm with the data absent" do
+    Rhoella::Cldr.data_path = ABSENT
+    bundle = Rhoella::Bundle.new.add_resource("pick = { $n -> [one] one thing *[other] {$n} things }")
+    expect { bundle.format("pick", "n" => 2) }.to raise_error(Rhoella::CldrError, /rhoella-cldr/)
+  end
+
+  it "fails loudly on an existing directory that carries no seal" do
+    broken = Dir.mktmpdir("rhoella-broken")
+    Rhoella::Cldr.data_path = broken
+    expect { Rhoella.spellout(1, locale: "en") }.to raise_error(
+      Rhoella::CldrError, %r{carries no manifest\.json — not a sealed package}
+    )
+  end
+end
