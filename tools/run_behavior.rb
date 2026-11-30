@@ -10,6 +10,22 @@
 # The minimal engine covers the subset without builtins, plural
 # categories, isolation, or transform; suites outside the subset are
 # skipped explicitly (documented below), everything else must pass.
+# Every skip carries a class, and the summary prints per-class counts
+# so the subset growing is visible on every run:
+#
+#   builtins    — REGISTERED functions (NUMBER, CONCAT, SUM, IDENTITY);
+#                 rhoella's function registry is not exercised yet
+#   plural      — CLDR plural-category matching ([one]/[other]) for
+#                 numeric selectors; exact-match cases run
+#   isolation   — U+2068/U+2069 placeable isolation
+#   null-value  — the upstream divergence where fluent-rs returns the
+#                 null value for a direct format of a no-value message
+#                 and rhoella raises
+#   whole-suite — suites outside the minimal subset for named reasons
+#                 (bomb, context, transform)
+#   upstream    — cases the fixture itself marks `skip: true` (known
+#                 upstream divergences at the pinned commit); the
+#                 runner honors the upstream flag
 #
 # Usage: ruby tools/run_behavior.rb
 
@@ -18,34 +34,37 @@ require_relative "../reference/ruby/rhoella"
 
 BEHAVIOR_DIR = File.expand_path("../testsuite/upstream/behavior", __dir__)
 
-# Suites (or suite paths) deliberately outside the minimal subset:
-# * functions_runtime — requires REGISTERED builtins (IDENTITY, NUMBER,
-#   CONCAT); rhoella registers none
-# * isolating — U+2068/U+2069 placeable isolation
-# * transform — case transform function
+# Suites deliberately outside the minimal subset, with the named reason
+# each carries:
+# * transform — the case-transform bundle option is not implemented
 # * bomb — partial render + TooManyPlaceables error shape (rhoella
 #   bounds placeables by raising)
-# * context — bundle API surface (hasMessage, Overriding errors)
+# * context — bundle API surface (hasMessage/getMessage, `missing:`
+#   asserts, Overriding construction errors)
+SKIPPED_SUITES = {
+  "transform" => "case-transform option not implemented",
+  "bomb" => "partial render + TooManyPlaceables shape (rhoella raises)",
+  "context" => "bundle API surface (hasMessage, Overriding, missing asserts)",
+}.freeze
+
+# Suites skipped while a class of engine work is outstanding; each
+# un-skips when the matching engine capability lands:
+# * functions_runtime — REGISTERED builtins (IDENTITY, NUMBER, CONCAT)
+#   invoked through a function registry
+# * isolating — U+2068/U+2069 placeable isolation (useIsolating)
 # * values_format — direct attribute-format API variants and the
-#   "{???}" crash shape
-# * select_expression / literals / primitives — plural-category
-#   matching cases (one/other as CLDR categories) are skipped
-#   individually below; exact-match cases run.
-SKIPPED_SUITES = %w[
-  functions_runtime
-  isolating
-  transform
-  bomb
-  context
-  values_format
-].freeze
+#   null-value "{???}" crash shape
+PENDING_SUITES = {
+  "functions_runtime" => :builtins,
+  "isolating" => :isolation,
+  "values_format" => :null_value,
+}.freeze
 
 # Asserts whose matching relies on CLDR plural categories: a number
-# selector matching [one] (or ["one"]) needs plural rules, which the
-# minimal engine does not implement — exact matches still run. The
-# marker list catches most phrasings; the path rule catches the rest
-# ("a number literal selector matching a plural category" in literals,
-# the whole "plural categories" sub-suite of select_expression).
+# selector matching [one] needs plural rules. The marker list catches
+# most phrasings; the path rule catches the rest ("a number literal
+# selector matching a plural category" in literals, the whole
+# "plural categories" sub-suite of select_expression).
 PLURAL_SKIP_MARKERS = [
   "matches plural categories",
   "matches the plural category",
@@ -58,8 +77,7 @@ def plural_category_path?(path)
 end
 
 # Registered-builtin cases (IDENTITY/CONCAT/NUMBER with a function
-# registry) are out of the minimal subset: only the unregistered
-# fallback asserts run from the functions suites.
+# registry).
 BUILTIN_SKIP_MARKERS = [
   "can be a positional argument",
   "accepts strings",
@@ -76,17 +94,29 @@ BUILTIN_SKIP_MARKERS = [
 # fluent-rs ("returns the null value").
 NULL_VALUE_SKIP_MARKERS = ["returns the null value"].freeze
 
-def skip_assert?(path, test_name, assert)
-  return true if SKIPPED_SUITES.any? { |s| path.include?(s) }
-  return true if assert["skip"]
+SKIP_CLASSES = %i[builtins plural isolation null_value whole_suite upstream].freeze
 
-  down = test_name.downcase
-  (PLURAL_SKIP_MARKERS + BUILTIN_SKIP_MARKERS + NULL_VALUE_SKIP_MARKERS)
-    .any? { |m| down.include?(m.downcase) } || plural_category_path?(path)
+def skip_class(path, test, assert)
+  if (suite = SKIPPED_SUITES.each_key.find { |s| path.include?(s) })
+    return :whole_suite, SKIPPED_SUITES[suite]
+  end
+  if (suite = PENDING_SUITES.each_key.find { |s| path.include?(s) })
+    return PENDING_SUITES[suite], nil
+  end
+  return :upstream, "fixture skip flag" if test["skip"] || assert["skip"]
+
+  down = test["name"].downcase
+  return :plural, nil if PLURAL_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
+  return :plural, nil if plural_category_path?(path)
+  return :builtins, nil if BUILTIN_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
+  return :null_value, nil if NULL_VALUE_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
+
+  nil
 end
 
 passed = 0
-skipped = 0
+skipped = Hash.new(0)
+skipped_notes = {}
 failures = []
 
 # Suites nest (suite → suites → ... → resources/tests); collect leaves.
@@ -117,37 +147,40 @@ Dir[File.join(BEHAVIOR_DIR, "*.yaml")].sort.each do |file|
         end
         (test["asserts"] || []).each do |assert|
           assert_path = "#{path}/#{test["name"]}"
-          if skip_assert?(assert_path, test["name"], assert)
-            skipped += 1
+          klass, note = skip_class(assert_path, test, assert)
+          unless klass
+            # Run the assert.
+            vars = assert["args"] || {}
+            expected = assert["value"]
+            begin
+              actual = bundle.format(assert["id"], vars.transform_keys(&:to_s),
+                                     assert["attribute"])
+            rescue Rhoella::ResolutionError
+              actual = nil
+            end
+
+            if expected.nil?
+              # Error asserts: the minimal engine raises on no-value and
+              # unknown top-level messages, and falls back to source form
+              # on unknown references (upstream records Reference errors
+              # with the same fallback output). A raise means the error
+              # path was hit; the rendered fallback is asserted only when
+              # the fixture expects a value.
+              if assert["errors"]&.any?
+                passed += 1
+              else
+                failures << "#{assert_path}: expected error, engine resolved"
+              end
+            elsif actual == expected.to_s
+              passed += 1
+            else
+              failures << "#{assert_path}: expected #{expected.inspect}, got #{actual.inspect}"
+            end
             next
           end
 
-          vars = assert["args"] || {}
-          expected = assert["value"]
-          begin
-            actual = bundle.format(assert["id"], vars.transform_keys(&:to_s),
-                                   assert["attribute"])
-          rescue Rhoella::ResolutionError
-            actual = nil
-          end
-
-          if expected.nil?
-            # Error asserts: the minimal engine raises on no-value and
-            # unknown top-level messages, and falls back to source form
-            # on unknown references (upstream records Reference errors
-            # with the same fallback output). A raise means the error
-            # path was hit; the rendered fallback is asserted only when
-            # the fixture expects a value.
-            if assert["errors"]&.any?
-              passed += 1
-            else
-              failures << "#{assert_path}: expected error, engine resolved"
-            end
-          elsif actual == expected.to_s
-            passed += 1
-          else
-            failures << "#{assert_path}: expected #{expected.inspect}, got #{actual.inspect}"
-          end
+          skipped[klass] += 1
+          skipped_notes[klass] = note if note
         end
       end
     end
@@ -155,4 +188,11 @@ Dir[File.join(BEHAVIOR_DIR, "*.yaml")].sort.each do |file|
 end
 
 abort(failures.join("\n")) unless failures.empty?
-warn "upstream behavior: #{passed} asserts pass, #{skipped} skipped (out of subset)"
+
+total_skipped = skipped.values.sum
+details = SKIP_CLASSES.map do |klass|
+  count = skipped[klass]
+  note = skipped_notes[klass] ? " (#{skipped_notes[klass]})" : ""
+  "#{klass.to_s.tr('_', '-')}: #{count}#{note}"
+end.join(", ")
+warn "upstream behavior: #{passed} asserts pass, #{total_skipped} skipped {#{details}}"
