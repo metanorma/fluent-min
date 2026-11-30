@@ -48,6 +48,12 @@ module Rhoella
         load_artifact("calendars/#{key}.json")["gregorian"]
       end
 
+      # The baked listPattern tables ({locale => {"types" => …}}) —
+      # the catalog-addressable data surface behind #list.
+      def list_patterns
+        load_artifact("list-patterns.json")["locales"]
+      end
+
       # Join already-localized items with the locale's listPattern
       # (start/middle/end/"2" composition). Locales or types the package
       # lacks fall back to the bare ", " join — the same fallback law as

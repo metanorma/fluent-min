@@ -166,6 +166,27 @@ end
     end
     compare.call("plural_category", locale, pairs)
   end
+
+  # list patterns: the baked standard/or/unit tables against
+  # twitter_cldr's lists resource (its :default key is the CLDR
+  # standard type).
+  if supported
+    tw_lists = TwitterCldr.get_locale_resource(tl, "lists").dig(tl, :lists)
+    mine = Rhoella::Cldr.list_patterns[locale]["types"]
+    pairs = mine.filter_map do |type, table|
+      tw_type = type == "standard" ? :default : type.to_sym
+      next unless tw_lists[tw_type]
+
+      table.filter_map do |key, pattern|
+        next unless tw_lists[tw_type].key?(key.to_sym)
+
+        ["#{type} #{key}", pattern, tw_lists[tw_type][key.to_sym]]
+      end
+    end.flatten(1)
+    compare.call("list_patterns", locale, pairs)
+  else
+    report << format("%-34s %-4s skipped — twitter_cldr has no #{locale}", "list_patterns", locale)
+  end
 end
 
 puts report.join("\n")
