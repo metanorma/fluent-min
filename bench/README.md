@@ -16,8 +16,8 @@ number is discarded.
 
 | engine | parse (µs / 16.4 KB) | parse MB/s | format (µs/op) | sink |
 |---|---|---|---|---|
-| rhoella-rs | 310 | 51.6 | 0.57 | 134400 |
-| fluent-rs 0.16 | 65.5 | 244.1 | 0.10 | 134400 |
+| rhoella-rs | 109.3 | 146.4 | 0.10 | 134400 |
+| fluent-rs 0.16 | 66.8 | 239.4 | 0.10 | 134400 |
 | rhoella-ts | 562 | 28.3 | 0.37 | 131400 |
 | fluent.js 0.19 | 769 | 20.7 | 0.39 | 131400 |
 | rhoella-py | 3103 | 5.1 | 1.63 | 131400 |
@@ -32,9 +32,15 @@ requirement.
 
 ## Verdict against "beat the reference runtimes everywhere"
 
-- **rust**: fluent-rs parses **4.8× faster** and formats **5.7× faster**
-  than rhoella-rs. We lose both. This is the flagship gap (zero-copy parse,
-  format into a caller buffer, kill per-op allocations).
+- **rust**: fluent-rs still parses **1.6× faster** than rhoella-rs
+  (66.8 vs 109.3 µs — it reads the buffer with a single-pass cursor;
+  rhoella walks a line machine and re-scans section bytes); format is
+  a tie (0.10 vs 0.10 µs/op, with rhoella-rs edging ahead in quiet
+  runs). The 2026-11-30 campaign closed most of the flagship gap
+  (2.8× on this table: 310 → 109 µs parse, 0.57 → 0.10 µs format) via
+  lazy parse-failure construction, a deferred id index, a lazy line
+  cursor, one-pass element construction and a zero-copy span store
+  whose owned tree materializes on first format.
 - **typescript**: rhoella-ts parses **1.4× faster** than fluent.js
   (562 vs 769 µs — the parse allocation churn is fixed: shared junk
   signal instead of per-entry Error construction, sticky regexes over
