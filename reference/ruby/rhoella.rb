@@ -153,7 +153,12 @@ module Rhoella
       if attribute && pattern.nil?
         raise ResolutionError, "unknown attribute #{attribute.inspect} on #{id.inspect}"
       end
-      raise ResolutionError, "message #{id.inspect} has no value" if pattern.nil?
+      # The null value ruling: a direct format of a message with no
+      # value returns nil — fluent.js and fluent-rs semantics (the
+      # ruling is recorded beside the divergence note in
+      # tools/run_behavior.rb). Unknown messages, unknown attributes
+      # and resolution errors still raise.
+      return nil if pattern.nil?
 
       stack = attribute ? [] : [id]
       Formatter.new(@messages, vars, functions: @functions, locale: @locales.first,

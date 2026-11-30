@@ -70,6 +70,17 @@ RSpec.describe Rhoella do
       .to raise_error(Rhoella::ResolutionError, /absent/)
   end
 
+  it "returns the null value for a direct format of a no-value message" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      attr-only =
+          .attr = the attribute
+    FTL
+    expect(bundle.format("attr-only")).to be_nil
+    expect(bundle.format("attr-only", {}, "attr")).to eq("the attribute")
+    expect { bundle.format("attr-only", {}, "absent") }
+      .to raise_error(Rhoella::ResolutionError)
+  end
+
   it "resolves term parameters and member references" do
     bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
       -product = Metanorma

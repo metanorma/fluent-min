@@ -26,14 +26,31 @@
 #                 behind the useIsolating switch (default true, like
 #                 fluent); the class stays in the report to show the
 #                 count at zero
-#   null-value  — the upstream divergence where fluent-rs returns the
-#                 null value for a direct format of a no-value message
-#                 and rhoella raises
+#   null-value  — resolved: the null-value ruling landed — a direct
+#                 format of a no-value message returns nil (see the
+#                 ruling note below); the class stays in the report to
+#                 show the count at zero
 #   whole-suite — suites outside the minimal subset for named reasons
 #                 (bomb, context, transform)
 #   upstream    — cases the fixture itself marks `skip: true` (known
 #                 upstream divergences at the pinned commit); the
 #                 runner honors the upstream flag
+#
+# Null-value ruling. Upstream conflict: a direct format of a message
+# with no value (an attributes-only entry) returns the null value in
+# fluent.js and fluent-rs; the minimal engine raised ResolutionError,
+# which kept the `returns the null value` asserts skipped. Ruling:
+# conform — Bundle#format returns nil for a valueless message. The
+# tradeoff: a silent nil can hide a catalog authoring bug a strict
+# raise would surface, but the fleet runs four runtimes against one
+# behavioral contract and every upstream runtime returns the null
+# value — keeping the raise would make the Ruby reference a permanent
+# behavioral outlier, with a special case in every port and a
+# permanent skip here. No metanorma caller exists yet
+# (metanorma-document#214 is unmerged), so nothing is load-bearing on
+# the raise; hosts wanting strictness can check
+# bundle.messages[id].pattern before formatting. Unknown messages,
+# unknown attributes and resolution errors still raise.
 #
 # Usage: ruby tools/run_behavior.rb
 
@@ -62,19 +79,6 @@ SKIPPED_SUITES = {
   "bomb" => "partial render + TooManyPlaceables shape (rhoella raises)",
   "context" => "bundle API surface (hasMessage, Overriding, missing asserts)",
 }.freeze
-
-# Suites skipped while a class of engine work is outstanding; each
-# un-skips when the matching engine capability lands:
-# * values_format — direct attribute-format API variants and the
-#   null-value "{???}" crash shape
-PENDING_SUITES = {
-  "values_format" => :null_value,
-}.freeze
-
-# Upstream divergence: a direct format of a no-value message raises in
-# the minimal engine, returns null in fluent.js, and renders "Foo" in
-# fluent-rs ("returns the null value").
-NULL_VALUE_SKIP_MARKERS = ["returns the null value"].freeze
 
 # The runtime-specific functions the fixtures declare in their bundle
 # config (`bundles: [functions: [...]]`); the harness registers them
@@ -105,13 +109,7 @@ def skip_class(path, test, assert)
   if (suite = SKIPPED_SUITES.each_key.find { |s| path.include?(s) })
     return :whole_suite, SKIPPED_SUITES[suite]
   end
-  if (suite = PENDING_SUITES.each_key.find { |s| path.include?(s) })
-    return PENDING_SUITES[suite], nil
-  end
   return :upstream, "fixture skip flag" if test["skip"] || assert["skip"]
-
-  down = test["name"].downcase
-  return :null_value, nil if NULL_VALUE_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
 
   nil
 end
