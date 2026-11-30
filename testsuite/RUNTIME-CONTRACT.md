@@ -139,17 +139,21 @@ it. Enumerated public surface:
 
 | Surface | Reference shape | Notes |
 |---|---|---|
-| `Rhoella.format(pattern, vars = {}, messages = {})` | returns String | ad-hoc formatting of a raw pattern; `messages` maps ids to raw pattern strings |
-| `Rhoella::Error`, `::ParseError`, `::ResolutionError` | error classes | malformed raw patterns raise `ParseError`; format failures raise `ResolutionError` |
-| `Bundle.new` / `Bundle#add_resource(source)` | returns self | re-adding an id overwrites — last resource wins |
+| `Rhoella.format(pattern, vars = {}, messages = {}, options = {})` | returns String | ad-hoc formatting of a raw pattern; `messages` maps ids to raw pattern strings; `options` carries `use_isolating` (default true) and `locale` (default "en-US") as a final hash, keeping the vars bag a trailing literal |
+| `Rhoella::Error`, `::ParseError`, `::ResolutionError`, `::FunctionError` | error classes | malformed raw patterns raise `ParseError`; unknown messages/attributes and resolution failures raise `ResolutionError`; invalid registered-function arguments raise `FunctionError` (rendered as the `FN()` fallback) |
+| `Bundle.new(locales: ["en-US"], functions: Functions::DEFAULT.dup, use_isolating: true)` / `Bundle#add_resource(source)` | returns self | re-adding an id overwrites — last resource wins |
 | `Bundle#messages` | attr_reader | Hash id → Message |
-| `Bundle#format(id, vars = {}, attribute = nil)` | returns String | raises `ResolutionError` on unknown message, unknown attribute, or a no-value message |
+| `Bundle#register(name, callable)` | returns self | registers a function callable (rendered positional args + named options as strings in, rendered string out); the registry is the only source of function behavior — no hard-coded builtins |
+| `Bundle#functions`, `#locales`, `#use_isolating` | attr_readers | the registry starts as `Functions::DEFAULT` (`{"NUMBER" => …}`); locales drive the CLDR plural lookup; isolation defaults on |
+| `Rhoella::Functions` | module | `NUMBER` (grouping, half-up rounding, min/max fraction and integer digits — decimal-string math) and `DEFAULT` (the default registry hash) |
+| `Rhoella::PluralRules` | module | vendored CLDR 47 compact rule strings, no ICU; `category(number, locale)` → "zero"/"one"/"two"/"few"/"many"/"other"; `RULES` keyed by locale (en ships), pluggable |
+| `Bundle#format(id, vars = {}, attribute = nil)` | returns String, or nil | returns **nil** for a direct format of a no-value message (the null value, per fluent.js/fluent-rs — the ruling recorded in tools/run_behavior.rb); raises `ResolutionError` on unknown message or unknown attribute |
 | `Bundle::Message` (`Struct(:id, :pattern, :attributes)`) | `#id`, `#pattern`, `#attributes` | `pattern` is the element list or nil (attributes-only NoValue); `attributes` maps attr → elements |
 | `Parser.parse(source)` | array of Message | junk is silently dropped — the reference exposes NO junk metadata (classification is exercised through the manifest) |
 | `Parser.new(raw)#references` | array of String | static analysis: message ids bare, term ids with their leading dash, member attributes stripped; selectors walked (selector expression, every arm, fallback); variables and function names excluded; first-appearance order, duplicates collapsed |
 | `Parser.new(raw)#parse_elements(stop: nil)` | element list | the AST of a raw pattern (`stop: :arm` halts at variant boundaries) |
 | `Parser.decode_units(units)` | String | UTF-16 code units → string; surrogate pairs recombine, lone surrogates decode to U+FFFD |
-| Element AST | arrays | `[:text, s]`, `[:units, [int]]` (transient — adjacent-text merge removes it), `[:var, name]`, `[:message_ref, id]`, `[:message_attr, id, attr]`, `[:term_ref, id, args]`, `[:term_attr, id, attr, args]`, `[:func_ref, name, args]`, `[:select, selector, [[key, elements]...], default]` |
+| Element AST | arrays | `[:text, s]`, `[:units, [int]]` (transient — adjacent-text merge removes it), `[:var, name]`, `[:message_ref, id]`, `[:message_attr, id, attr]`, `[:term_ref, id, args]`, `[:term_attr, id, attr, args]`, `[:func_ref, name, args]`, `[:select, selector, [[key, elements]...], default]`; call-argument expressions additionally carry `[:message_attr, …]` and nested `[:func_ref, …]` |
 | Call arguments | `{named:, positional:}` | `named` maps name → element; `positional` is an element list |
 | `Budget` | `LIMIT = 1000` | bounds placeable resolutions per format; `#spend` raises `ResolutionError` past the limit |
 
