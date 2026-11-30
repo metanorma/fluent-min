@@ -1,27 +1,27 @@
 # frozen_string_literal: true
 
 module Rhoella
-  # CLDR cardinal plural rules, vendored as the compact rule strings —
-  # no ICU dependency. Rule source: CLDR 47 common/supplemental/plurals.xml
-  # (the en cardinal rules are stable across CLDR versions). The map is
-  # pluggable: add a locale key with the CLDR rule strings for the
-  # categories that need a rule; "other" is implicit (CLDR never lists
-  # it) and the fallback.
+  # CLDR plural rules, the compact rule strings — no ICU dependency:
+  # the selector engine resolves [one]/[other]-style variant keys
+  # against the bundle locale.
+  #
+  # The rule strings come from the sealed CLDR package (Rhoella::Cldr,
+  # baked from unicode-org/cldr-json at the release pinned in its
+  # manifest — cardinal and ordinal tables alike), loaded lazily and
+  # checksum-verified. RULES stays as the locale-keyed override table
+  # (the pluggability contract): an entry here wins over the package,
+  # so a host can pin or patch a locale without re-baking. "other" is
+  # implicit (CLDR never lists a rule for it) and the fallback.
   module PluralRules
-    CLDR_VERSION = "47"
-
-    RULES = {
-      "en" => {
-        "one" => "i = 1 and v = 0",
-      },
-    }.freeze
+    RULES = {}.freeze
 
     # The plural category for a decimal number string in a locale, in
     # CLDR canonical evaluation order (zero, one, two, few, many — the
-    # RULES hash keeps each locale's entries in that order); the first
-    # matching rule wins, "other" otherwise.
-    def self.category(number, locale = "en")
-      rules = RULES[language(locale)]
+    # tables keep each locale's entries in that order); the first
+    # matching rule wins, "other" otherwise. `type` selects the CLDR
+    # table: :cardinal (default) or :ordinal.
+    def self.category(number, locale = "en", type = :cardinal)
+      rules = RULES[language(locale)] || Cldr.plural_rules(language(locale), type: type)
       return "other" unless rules
 
       operands = operands_for(number)
@@ -61,9 +61,9 @@ module Rhoella
     # relation is `operand [% int] (=|!=) value`, where the value side
     # is a comma-separated list of integers, decimals and a..b ranges.
     # The `@integer`/`@decimal` samples trailing a rule are not part of
-    # matching and are dropped.
+    # matching and are dropped (the baked rules ship without them).
     def self.rule_match?(rule, operands)
-      return false if operands.nil?
+      return false if operands.nil? || rule.nil? || rule.strip.empty?
 
       rule.split("@").first.split(/\bor\b/).any? do |disjunction|
         disjunction.split(/\band\b/)

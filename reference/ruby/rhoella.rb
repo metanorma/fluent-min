@@ -10,6 +10,10 @@ module Rhoella
   # shape, distinct from the `{FN()}` unknown-function fallback); any
   # other exception propagates, because it is a bug in the callable.
   class FunctionError < Error; end
+  # Raised by the sealed CLDR package when it cannot serve a request
+  # (a locale or ruleset the package does not carry, a checksum
+  # mismatch against the manifest seal) — loud, never silently wrong.
+  class CldrError < Error; end
 
   # The default function registry a Bundle starts with: the ISO-style
   # set the fleet needs first. Registration is explicit — a Bundle's
@@ -55,17 +59,122 @@ module Rhoella
       "#{sign}#{int_str}#{frac_str.empty? ? "" : ".#{frac_str}"}"
     end
 
+    # SPELLOUT: RBNF-backed number spelling over the sealed CLDR
+    # package — `SPELLOUT($n, locale: "ja", ruleset: "spellout-cardinal")`.
+    # The ruleset defaults to the locale's citation cardinal (the
+    # artifact's role: spellout-cardinal, or the CLDR-marked citation
+    # form — masculine/sinokorean where the locale genders them); any
+    # other baked ruleset name is addressable. Invalid number arguments
+    # raise FunctionError (the `SPELLOUT()` fallback, like NUMBER); a
+    # locale or ruleset the package lacks, or rule syntax the evaluator
+    # does not implement, raises CldrError — loud, never silently wrong.
+    SPELLOUT = lambda do |value, **opts|
+      raise FunctionError, "SPELLOUT expects a number, got #{value.inspect}" unless number?(value)
+
+      Cldr.spellout(integer!(value),
+                    locale: opts.fetch("locale", "en-US"),
+                    ruleset: opts.fetch("ruleset", "spellout-cardinal"))
+    end
+
+    # ORDINAL: the spellout-ordinal surface ("1st"→"first", ja "第…"),
+    # defaulting to the locale's citation ordinal role; per-label key
+    # overrides flow from catalogs as term attributes.
+    ORDINAL = lambda do |value, **opts|
+      raise FunctionError, "ORDINAL expects a number, got #{value.inspect}" unless number?(value)
+
+      Cldr.ordinal(integer!(value),
+                   locale: opts.fetch("locale", "en-US"),
+                   ruleset: opts.fetch("ruleset", "spellout-ordinal"))
+    end
+
+    # LIST: fluent's list-conjunction builtin over the baked CLDR
+    # listPatterns — `LIST($items, conj: "and"/"or"/"unit")` joins
+    # already-localized items with the locale's start/middle/end/"2"
+    # pairs (the host localizes; rhoella only joins). Items arrive as a
+    # Fluent list variable (rendered ", "-joined — see Formatter) or a
+    # literal string of the same shape; locales the package lacks fall
+    # back to the bare ", " join (the plurals fallback law).
+    LIST = lambda do |value, **opts|
+      items = value.is_a?(Array) ? value.map(&:to_s) : value.to_s.split(", ")
+      Cldr.list(items,
+                locale: opts.fetch("locale", "en-US"),
+                conj: opts.fetch("conj", "and"),
+                style: opts.fetch("style", "standard"))
+    end
+
     def self.digits(option)
       Integer(option.to_s) if option.to_s.match?(/\A-?\d+\z/)
     end
 
-    DEFAULT = { "NUMBER" => NUMBER }.freeze
+    def self.number?(value)
+      value.to_s.strip.match?(/\A-?\d+(\.\d+)?\z/)
+    end
+
+    def self.integer!(value)
+      Integer(value.to_s.strip, 10)
+    rescue ArgumentError
+      raise FunctionError, "expects an integer, got #{value.inspect}"
+    end
+
+    DEFAULT = {
+      "NUMBER" => NUMBER,
+      "SPELLOUT" => SPELLOUT,
+      "ORDINAL" => ORDINAL,
+      "LIST" => LIST,
+    }.freeze
   end
 
-  # CLDR cardinal plural rules (vendored compact rule strings, no ICU):
-  # the selector engine resolves [one]/[other]-style variant keys
+  # The sealed CLDR package (vendor/cldr/) and the RBNF evaluator:
+  # lazy, checksum-verified loads of the baked locale data — spellout,
+  # ordinals, calendar symbols, list patterns, plural rules.
+  autoload :Cldr, "rhoella/cldr"
+  autoload :Rbnf, "rhoella/rbnf"
+
+  # CLDR cardinal plural rules (package-fed compact rule strings, no
+  # ICU): the selector engine resolves [one]/[other]-style variant keys
   # against the bundle locale.
   autoload :PluralRules, "rhoella/plural_rules"
+
+  # ---------------------------------------------------------------------------
+  # The CLDR engine API (Kaleidl-style module functions): the audited
+  # surface every consumer of the twitter_cldr replacement calls.
+  # ---------------------------------------------------------------------------
+
+  # RBNF-backed number spelling: Rhoella.spellout(42, locale: "ja") →
+  # "四十二". `ruleset:` selects a baked ruleset ("spellout-cardinal" is
+  # the locale's citation cardinal; "spellout-ordinal" and friends are
+  # addressable). Raises Rhoella::CldrError for locales or rulesets the
+  # package lacks and for rule syntax beyond the evaluator's documented
+  # subset — never silently wrong.
+  def self.spellout(number, locale: "en-US", ruleset: "spellout-cardinal")
+    Cldr.spellout(number, locale: locale, ruleset: ruleset)
+  end
+
+  # The ordinal surface: Rhoella.ordinal(1) → "first"; ja/zh ordinate
+  # forms come from their baked roles. `ruleset:` selects a baked
+  # ruleset (default "spellout-ordinal", the citation ordinal).
+  def self.ordinal(number, locale: "en-US", ruleset: "spellout-ordinal")
+    Cldr.ordinal(number, locale: locale, ruleset: ruleset)
+  end
+
+  # The gregorian calendar symbol tables for a locale: months, days,
+  # dayPeriods — wide/abbreviated contexts under their CLDR keys.
+  def self.calendar_symbols(locale)
+    Cldr.calendar_symbols(locale)
+  end
+
+  # The CLDR plural category for a number in a locale (delegates to the
+  # package-fed evaluator behind the plural selectors). `type:` selects
+  # the CLDR table: :cardinal (default) or :ordinal.
+  def self.plural_category(number, locale = "en-US", type = :cardinal)
+    PluralRules.category(number, locale, type)
+  end
+
+  # Join already-localized items with the locale's baked listPattern
+  # (the host localizes; rhoella only joins).
+  def self.list(items, locale: "en-US", conj: "and", style: "standard")
+    Cldr.list(items, locale: locale, conj: conj, style: style)
+  end
 
 
   # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
@@ -773,7 +882,14 @@ module Rhoella
     def format_var(name)
       @budget.spend
       value = @vars[name]
-      value.nil? ? "{$#{name}}" : value.to_s
+      value.nil? ? "{$#{name}}" : variable_string(value)
+    end
+
+    # Fluent list variables: an array external argument renders as its
+    # elements joined with ", " (fluent.js semantics) — the join
+    # convention the LIST builtin consumes.
+    def variable_string(value)
+      value.is_a?(Array) ? value.map(&:to_s).join(", ") : value.to_s
     end
 
     def format_ref(id, stack)
