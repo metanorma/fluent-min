@@ -4,6 +4,64 @@ module Rhoella
   class Error < StandardError; end
   class ParseError < Error; end
   class ResolutionError < Error; end
+  # Raised by a registered function when its arguments are invalid
+  # (wrong arity, non-numeric input). The formatter renders the
+  # function-name fallback `FN()` (no braces — upstream's argument-error
+  # shape, distinct from the `{FN()}` unknown-function fallback); any
+  # other exception propagates, because it is a bug in the callable.
+  class FunctionError < Error; end
+
+  # The default function registry a Bundle starts with: the ISO-style
+  # set the fleet needs first. Registration is explicit — a Bundle's
+  # registry is the ONLY source of function behavior (the resolver has
+  # no hard-coded builtins), and an unregistered name keeps the
+  # `{FN()}` fallback. Hosts add their own with Bundle#register.
+  module Functions
+    # NUMBER: fluent NUMBER semantics for the default en-US locale —
+    # group separators every three integer digits, half-up rounding to
+    # `maximumFractionDigits` (default 3, the Intl default), zero-padded
+    # to `minimumFractionDigits` (default 0) and `minimumIntegerDigits`
+    # (default 1). `useGrouping: false` disables the separators;
+    # unknown options are ignored. The value is decimal-string math —
+    # no Float precision artifacts.
+    NUMBER = lambda do |value, **opts|
+      match = /\A(-?)(\d+)(?:\.(\d+))?\z/.match(value.to_s.strip)
+      raise FunctionError, "NUMBER expects a number, got #{value.inspect}" unless match
+
+      sign, int, frac = match[1], match[2], match[3] || ""
+      max_frac = [digits(opts["maximumFractionDigits"]) || 3, 0].max
+      min_frac = [digits(opts["minimumFractionDigits"]) || 0, 0].max
+      max_frac = min_frac if max_frac < min_frac
+
+      # Round the magnitude half-up at max_frac fraction digits: keep
+      # int+frac padded to exactly int.length + max_frac digits, look at
+      # the first dropped digit.
+      all = int + frac.ljust(max_frac, "0")
+      keep = int.length + max_frac
+      dropped = all[keep]
+      scaled = Integer(all[0, keep].sub(/\A0+(?=\d)/, ""))
+      scaled += 1 if dropped && dropped >= "5"
+      scale = 10**max_frac
+      frac_str = max_frac.positive? ? (scaled % scale).to_s.rjust(max_frac, "0") : ""
+      int_str = (scaled / scale).to_s
+
+      frac_str = frac_str.sub(/0+\z/, "")
+      frac_str = frac_str.ljust(min_frac, "0") if frac_str.length < min_frac
+      min_int = [digits(opts["minimumIntegerDigits"]) || 1, 0].max
+      int_str = int_str.rjust(min_int, "0")
+      unless opts["useGrouping"].to_s.casecmp("false").zero?
+        int_str = int_str.gsub(/(\d)(?=(\d{3})+$)/, '\1,')
+      end
+      "#{sign}#{int_str}#{frac_str.empty? ? "" : ".#{frac_str}"}"
+    end
+
+    def self.digits(option)
+      Integer(option.to_s) if option.to_s.match?(/\A-?\d+\z/)
+    end
+
+    DEFAULT = { "NUMBER" => NUMBER }.freeze
+  end
+
 
   # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
   #
@@ -25,28 +83,41 @@ module Rhoella
   # Fluent semantics preserved (per the upstream resolution fixtures):
   # a missing variable renders as {$name}; a reference to an unknown
   # message or attribute renders as its own literal {id} / {id.attr};
-  # unknown functions render as {FN()} (name only, per upstream);
-  # term parameters bind WITHOUT the outer variables (only call
-  # arguments are visible inside a term); cyclic references fall back
-  # to their source form and resolution continues; the number of
-  # placeable resolutions per format is bounded. Formats a raw pattern
-  # string directly: parses it as a Fluent pattern and resolves it
-  # against the variable bag. The entry point for hosts whose catalogs
-  # live outside FTL resources (e.g. label vocabularies carrying
-  # message values).
+  # a function call resolves through the bundle's registry — the
+  # default registry carries NUMBER, hosts register more with
+  # Bundle#register, and an unregistered name renders {FN()} (name
+  # only, per upstream); term parameters bind WITHOUT the outer
+  # variables (only call arguments are visible inside a term); cyclic
+  # references fall back to their source form and resolution
+  # continues; the number of placeable resolutions per format is
+  # bounded. Formats a raw pattern string directly: parses it as a
+  # Fluent pattern and resolves it against the variable bag. The entry
+  # point for hosts whose catalogs live outside FTL resources (e.g.
+  # label vocabularies carrying message values).
   def self.format(pattern, vars = {}, messages = {})
     table = messages.transform_values do |value|
       [Parser.new(value).parse_elements(stop: nil), {}]
     end
-    Formatter.new(table, vars).format_pattern(
+    Formatter.new(table, vars, functions: Functions::DEFAULT.dup).format_pattern(
       Parser.new(pattern).parse_elements(stop: nil), [])
   end
 
   class Bundle
-    attr_reader :messages
+    attr_reader :messages, :functions
 
-    def initialize
+    def initialize(functions: Functions::DEFAULT.dup)
       @messages = {}
+      @functions = functions
+    end
+
+    # Register a function callable. Registered functions participate in
+    # call expressions `{ FN($x, opt: "v") }`: the callable receives the
+    # rendered positional arguments and named options (strings), and
+    # returns the rendered string. Argument errors raise FunctionError
+    # (rendered as the `FN()` fallback); the registry is per-bundle.
+    def register(name, callable)
+      @functions[name] = callable
+      self
     end
 
     def add_resource(source)
@@ -65,7 +136,7 @@ module Rhoella
       raise ResolutionError, "message #{id.inspect} has no value" if pattern.nil?
 
       stack = attribute ? [] : [id]
-      Formatter.new(@messages, vars).format_pattern(pattern, stack)
+      Formatter.new(@messages, vars, functions: @functions).format_pattern(pattern, stack)
     end
 
     Message = Struct.new(:id, :pattern, :attributes, keyword_init: true)
@@ -480,7 +551,17 @@ module Rhoella
         [:var, ident!]
       elsif (m = /\A[A-Za-z-][A-Za-z0-9_-]*/.match(@raw[@pos..]))
         @pos += m[0].length
-        [:message_ref, m[0]]
+        # Function calls nest in arguments ({ IDENTITY(IDENTITY(1)) });
+        # member references resolve ({ IDENTITY(foo.attr) }); a
+        # lowercase callee with parentheses stays Junk via the caller.
+        if UPPERCASE.match?(m[0]) && @raw[@pos] == "("
+          [:func_ref, m[0], parse_call_arguments]
+        elsif @raw[@pos] == "."
+          @pos += 1
+          [:message_attr, m[0], ident!]
+        else
+          [:message_ref, m[0]]
+        end
       else
         raise ParseError, "unsupported argument at #{context}"
       end
@@ -602,10 +683,11 @@ module Rhoella
   class Formatter
     attr_reader :budget
 
-    def initialize(messages, vars, budget = nil)
+    def initialize(messages, vars, budget = nil, functions: {})
       @messages = messages
       @vars = vars || {}
       @budget = budget || Budget.new
+      @functions = functions
     end
 
     def format_pattern(elements, stack)
@@ -618,7 +700,7 @@ module Rhoella
         when :message_attr then format_attr_ref(element[1], element[2], stack)
         when :term_ref then format_term(element[1], element[2], stack)
         when :term_attr then format_term_attr(element[1], element[2], element[3], stack)
-        when :func_ref then format_function(element[1], element[2])
+        when :func_ref then format_function(element[1], element[2], stack)
         when :select then format_select(element, stack)
         end
       end.join
@@ -680,7 +762,7 @@ module Rhoella
       # only the call arguments are visible inside.
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget)
+      Formatter.new(@messages, bound, @budget, functions: @functions)
         .format_pattern(entry_pattern(entry), stack + [id])
     end
 
@@ -698,15 +780,25 @@ module Rhoella
       # term references (upstream: {-ship.gender(style: "chicago")}).
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget)
+      Formatter.new(@messages, bound, @budget, functions: @functions)
         .format_pattern(elements, stack + [cycle_key])
     end
 
-    # A minimal engine registers no builtins: an unknown function
-    # renders its name and empty parentheses, per the upstream
-    # fallback shape ({MISSING()}, arguments not shown).
-    def format_function(_name, _args)
-      "{#{_name}()}"
+    # A function call resolves through the bundle's registry: an
+    # unregistered name renders the unknown-function fallback `{FN()}`
+    # (name only, per upstream); a registered callable receives the
+    # rendered positional arguments and named options, and a
+    # FunctionError renders the argument-error fallback `FN()` (no
+    # braces, per upstream's arity fixture).
+    def format_function(name, args, stack)
+      callable = @functions[name]
+      return "{#{name}()}" unless callable
+
+      positional = args[:positional].map { |element| render_arg(element, stack) }
+      named = args[:named].transform_values { |element| render_arg(element, stack) }
+      callable.call(*positional, **named)
+    rescue FunctionError
+      "#{name}()"
     end
 
     def format_select((_tag, selector, variants, default), stack)

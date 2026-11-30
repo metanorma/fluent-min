@@ -59,8 +59,63 @@ RSpec.describe Rhoella do
 
   it "renders missing variables and unknown functions as source fallbacks" do
     expect(described_class.format("Hi { $absent }", {})).to eq("Hi {$absent}")
-    expect(described_class.format("N { NUMBER($n, min: 2) }", "n" => 3))
-      .to eq("N {NUMBER()}")
+    expect(described_class.format("N { UNREGISTERED($n, min: 2) }", "n" => 3))
+      .to eq("N {UNREGISTERED()}")
+  end
+
+  it "participates registered functions in call expressions" do
+    bundle = Rhoella::Bundle.new
+    bundle.register("SHOUT", lambda do |*args, **|
+      raise Rhoella::FunctionError, "SHOUT takes one argument" unless args.length == 1
+
+      args.first.to_s.upcase
+    end)
+    bundle.add_resource("loud = { SHOUT($word) }")
+    expect(bundle.format("loud", "word" => "quiet")).to eq("QUIET")
+  end
+
+  it "renders the argument-error fallback without braces" do
+    bundle = Rhoella::Bundle.new.register("NEEDS_ONE", lambda do |*args, **|
+      raise Rhoella::FunctionError, "one argument required" unless args.length == 1
+
+      args.first
+    end)
+    bundle.add_resource("bad = { NEEDS_ONE() }")
+    expect(bundle.format("bad")).to eq("NEEDS_ONE()")
+  end
+
+  it "formats NUMBER with grouping and precision options" do
+    expect(described_class.format("N { NUMBER($n) }", "n" => 3)).to eq("N 3")
+    expect(described_class.format("N { NUMBER($n) }", "n" => "1234.5"))
+      .to eq("N 1,234.5")
+    expect(described_class.format(
+      "N { NUMBER($n, minimumFractionDigits: 2) }", "n" => 3,
+    )).to eq("N 3.00")
+    expect(described_class.format(
+      "N { NUMBER($n, maximumFractionDigits: 1) }", "n" => "3.14159",
+    )).to eq("N 3.1")
+    expect(described_class.format(
+      "N { NUMBER($n, minimumIntegerDigits: 4) }", "n" => 3,
+    )).to eq("N 0,003")
+    expect(described_class.format(
+      'N { NUMBER($n, useGrouping: "false") }', "n" => "1234.5",
+    )).to eq("N 1234.5")
+    expect(described_class.format("N { NUMBER($n) }", "n" => "-1234.5"))
+      .to eq("N -1,234.5")
+  end
+
+  it "rounds NUMBER with decimal-string math, no Float artifacts" do
+    expect(described_class.format(
+      "N { NUMBER($n, maximumFractionDigits: 2) }", "n" => "0.995",
+    )).to eq("N 1")
+    expect(described_class.format(
+      "N { NUMBER($n, maximumFractionDigits: 2) }", "n" => "0.994",
+    )).to eq("N 0.99")
+  end
+
+  it "renders the function fallback for a non-numeric NUMBER input" do
+    expect(described_class.format("N { NUMBER($n) }", "n" => "soon"))
+      .to eq("N NUMBER()")
   end
 
   it "falls back to the source form on reference cycles and keeps resolving" do

@@ -13,8 +13,11 @@
 # Every skip carries a class, and the summary prints per-class counts
 # so the subset growing is visible on every run:
 #
-#   builtins    — REGISTERED functions (NUMBER, CONCAT, SUM, IDENTITY);
-#                 rhoella's function registry is not exercised yet
+#   builtins    — resolved: the function registry ships, NUMBER is the
+#                 default-registry builtin, and the fixture-declared
+#                 runtime functions (CONCAT, SUM, IDENTITY) are
+#                 registered by this harness; the class stays in the
+#                 report to show the count at zero
 #   plural      — CLDR plural-category matching ([one]/[other]) for
 #                 numeric selectors; exact-match cases run
 #   isolation   — U+2068/U+2069 placeable isolation
@@ -49,13 +52,10 @@ SKIPPED_SUITES = {
 
 # Suites skipped while a class of engine work is outstanding; each
 # un-skips when the matching engine capability lands:
-# * functions_runtime — REGISTERED builtins (IDENTITY, NUMBER, CONCAT)
-#   invoked through a function registry
 # * isolating — U+2068/U+2069 placeable isolation (useIsolating)
 # * values_format — direct attribute-format API variants and the
 #   null-value "{???}" crash shape
 PENDING_SUITES = {
-  "functions_runtime" => :builtins,
   "isolating" => :isolation,
   "values_format" => :null_value,
 }.freeze
@@ -76,23 +76,33 @@ def plural_category_path?(path)
   path.downcase.include?("plural categor")
 end
 
-# Registered-builtin cases (IDENTITY/CONCAT/NUMBER with a function
-# registry).
-BUILTIN_SKIP_MARKERS = [
-  "can be a positional argument",
-  "accepts strings",
-  "accepts numbers",
-  "accepts entities",
-  "accepts attributes",
-  "accepts variables",
-  "accepts function calls",
-  "the arity",
-].freeze
-
 # Upstream divergence: a direct format of a no-value message raises in
 # the minimal engine, returns null in fluent.js, and renders "Foo" in
 # fluent-rs ("returns the null value").
 NULL_VALUE_SKIP_MARKERS = ["returns the null value"].freeze
+
+# The runtime-specific functions the fixtures declare in their bundle
+# config (`bundles: [functions: [...]]`); the harness registers them
+# per fixture, mirroring fluent-rs's test harness. NUMBER ships in the
+# engine's default registry, so a fixture declaring it needs no
+# harness entry.
+HARNESS_FUNCTIONS = {
+  "CONCAT" => lambda do |*args, **|
+    args.map(&:to_s).join
+  end,
+  "SUM" => lambda do |*args, **|
+    unless args.all? { |a| a.to_s.strip.match?(/\A-?\d+(\.\d+)?\z/) }
+      raise Rhoella::FunctionError, "SUM expects numbers"
+    end
+    total = args.map { |a| Rational(a.to_s.strip) }.reduce(:+)
+    total.denominator == 1 ? total.numerator.to_s : total.to_f.to_s
+  end,
+  "IDENTITY" => lambda do |*args, **|
+    raise Rhoella::FunctionError, "IDENTITY takes exactly one argument" unless args.length == 1
+
+    args.first.to_s
+  end,
+}.freeze
 
 SKIP_CLASSES = %i[builtins plural isolation null_value whole_suite upstream].freeze
 
@@ -108,7 +118,6 @@ def skip_class(path, test, assert)
   down = test["name"].downcase
   return :plural, nil if PLURAL_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
   return :plural, nil if plural_category_path?(path)
-  return :builtins, nil if BUILTIN_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
   return :null_value, nil if NULL_VALUE_SKIP_MARKERS.any? { |m| down.include?(m.downcase) }
 
   nil
@@ -119,14 +128,31 @@ skipped = Hash.new(0)
 skipped_notes = {}
 failures = []
 
-# Suites nest (suite → suites → ... → resources/tests); collect leaves.
-def each_leaf(suite, path, &block)
+# Suites nest (suite → suites → ... → resources/tests); collect leaves,
+# merging each scope's bundle config (a suite's `bundles:` first entry
+# overrides its parent's).
+def each_leaf(suite, path, config, &block)
   path = "#{path}/#{suite["name"]}"
+  config = config.merge(suite["bundles"]&.first || {})
   if suite["suites"]
-    suite["suites"].each { |child| each_leaf(child, path, &block) }
+    suite["suites"].each { |child| each_leaf(child, path, config, &block) }
   else
-    yield suite, path
+    yield suite, path, config
   end
+end
+
+# A fresh bundle per test, configured from the fixture's effective
+# bundle config: declared functions are registered (default-registry
+# NUMBER, or the harness implementation).
+def build_bundle(config)
+  bundle = Rhoella::Bundle.new
+  config.fetch("functions", []).each do |name|
+    impl = Rhoella::Functions::DEFAULT[name] || HARNESS_FUNCTIONS[name]
+    raise "no implementation for fixture function #{name}" unless impl
+
+    bundle.register(name, impl)
+  end
+  bundle
 end
 
 Dir[File.join(BEHAVIOR_DIR, "*.yaml")].sort.each do |file|
@@ -134,14 +160,14 @@ Dir[File.join(BEHAVIOR_DIR, "*.yaml")].sort.each do |file|
   doc = YAML.safe_load(File.read(file), permitted_classes: [Date, Time],
                                     aliases: true)
   (doc["suites"] || []).each do |suite|
-    each_leaf(suite, suite_name) do |leaf, path|
+    each_leaf(suite, suite_name, {}) do |leaf, path, config|
       (leaf["tests"] || []).each do |test|
         # Upstream semantics: each test formats against a fresh bundle —
         # the suite-level resources plus the test's own. Some fixtures
         # (literals, select_expression) carry resources per test and none
         # at the suite level, so the bundle must not depend on the
         # suite-level list being non-empty.
-        bundle = Rhoella::Bundle.new
+        bundle = build_bundle(config)
         ((leaf["resources"] || []) + (test["resources"] || [])).each do |resource|
           bundle = bundle.add_resource(resource["source"])
         end
