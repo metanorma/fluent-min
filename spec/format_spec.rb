@@ -9,12 +9,12 @@ require "rhoella"
 RSpec.describe Rhoella do
   it "formats variables" do
     expect(described_class.format("Hello, { $name }!", "name" => "TSE"))
-      .to eq("Hello, TSE!")
+      .to eq("Hello, ⁨TSE⁩!")
   end
 
   it "formats number literals" do
     expect(described_class.format("Note { $n } to entry", "n" => 1))
-      .to eq("Note 1 to entry")
+      .to eq("Note ⁨1⁩ to entry")
   end
 
   it "resolves message references against the catalog" do
@@ -22,7 +22,7 @@ RSpec.describe Rhoella do
       "Welcome to { -product } { $version }.",
       {"version" => "2.1"},
       {"-product" => "Metanorma"},
-    )).to eq("Welcome to Metanorma 2.1.")
+    )).to eq("Welcome to Metanorma ⁨2.1⁩.")
   end
 
   it "combines surrogate pairs straddling adjacent string literals" do
@@ -31,6 +31,30 @@ RSpec.describe Rhoella do
 
   it "falls back to the literal source for references outside the catalog" do
     expect(described_class.format("See { nowhere } here")).to eq("See {nowhere} here")
+  end
+
+  it "isolates interpolated placeables by default, like fluent" do
+    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+      hi = Hi { $name }!
+      ref = { $name } { intro }
+      intro = brand
+      literal = Hi { "you" }!
+      term = { -brand-short }
+      -brand-short = Metanorma
+    FTL
+    # Variables interpolate isolated; bare message references, bare
+    # term references and string literals do not (fluent-rs rule).
+    expect(bundle.format("hi", "name" => "TSE")).to eq("Hi ⁨TSE⁩!")
+    expect(bundle.format("ref", "name" => "TSE")).to eq("⁨TSE⁩ brand")
+    expect(bundle.format("literal")).to eq("Hi you!")
+    expect(bundle.format("term")).to eq("Metanorma")
+  end
+
+  it "skips isolation with useIsolating: false" do
+    bundle = Rhoella::Bundle.new(use_isolating: false).add_resource("hi = Hi { $name }!")
+    expect(bundle.format("hi", "name" => "TSE")).to eq("Hi TSE!")
+    expect(described_class.format("Hi { $name }!", {"name" => "TSE"}, {}, use_isolating: false))
+      .to eq("Hi TSE!")
   end
 
   it "lists a pattern's message and term references" do
@@ -54,13 +78,15 @@ RSpec.describe Rhoella do
         .attr = the introduction
     FTL
     expect(bundle.format("key")).to eq("Welcome to Metanorma.")
-    expect(bundle.format("intro")).to eq("See the introduction details.")
+    expect(bundle.format("intro")).to eq("See ⁨the introduction⁩ details.")
   end
 
   it "renders missing variables and unknown functions as source fallbacks" do
-    expect(described_class.format("Hi { $absent }", {})).to eq("Hi {$absent}")
-    expect(described_class.format("N { UNREGISTERED($n, min: 2) }", "n" => 3))
-      .to eq("N {UNREGISTERED()}")
+    expect(described_class.format("Hi { $absent }", {}, {}, use_isolating: false))
+      .to eq("Hi {$absent}")
+    expect(described_class.format(
+      "N { UNREGISTERED($n, min: 2) }", {"n" => 3}, {}, use_isolating: false,
+    )).to eq("N {UNREGISTERED()}")
   end
 
   it "participates registered functions in call expressions" do
@@ -85,37 +111,41 @@ RSpec.describe Rhoella do
   end
 
   it "formats NUMBER with grouping and precision options" do
-    expect(described_class.format("N { NUMBER($n) }", "n" => 3)).to eq("N 3")
-    expect(described_class.format("N { NUMBER($n) }", "n" => "1234.5"))
+    off = { use_isolating: false }
+    expect(described_class.format("N { NUMBER($n) }", {"n" => 3}, {}, off)).to eq("N 3")
+    expect(described_class.format("N { NUMBER($n) }", {"n" => "1234.5"}, {}, off))
       .to eq("N 1,234.5")
     expect(described_class.format(
-      "N { NUMBER($n, minimumFractionDigits: 2) }", "n" => 3,
+      "N { NUMBER($n, minimumFractionDigits: 2) }", {"n" => 3}, {}, off,
     )).to eq("N 3.00")
     expect(described_class.format(
-      "N { NUMBER($n, maximumFractionDigits: 1) }", "n" => "3.14159",
+      "N { NUMBER($n, maximumFractionDigits: 1) }", {"n" => "3.14159"}, {}, off,
     )).to eq("N 3.1")
     expect(described_class.format(
-      "N { NUMBER($n, minimumIntegerDigits: 4) }", "n" => 3,
+      "N { NUMBER($n, minimumIntegerDigits: 4) }", {"n" => 3}, {}, off,
     )).to eq("N 0,003")
     expect(described_class.format(
-      'N { NUMBER($n, useGrouping: "false") }', "n" => "1234.5",
+      'N { NUMBER($n, useGrouping: "false") }', {"n" => "1234.5"}, {}, off,
     )).to eq("N 1234.5")
-    expect(described_class.format("N { NUMBER($n) }", "n" => "-1234.5"))
+    expect(described_class.format("N { NUMBER($n) }", {"n" => "-1234.5"}, {}, off))
       .to eq("N -1,234.5")
   end
 
   it "rounds NUMBER with decimal-string math, no Float artifacts" do
     expect(described_class.format(
-      "N { NUMBER($n, maximumFractionDigits: 2) }", "n" => "0.995",
+      "N { NUMBER($n, maximumFractionDigits: 2) }", {"n" => "0.995"}, {},
+      use_isolating: false,
     )).to eq("N 1")
     expect(described_class.format(
-      "N { NUMBER($n, maximumFractionDigits: 2) }", "n" => "0.994",
+      "N { NUMBER($n, maximumFractionDigits: 2) }", {"n" => "0.994"}, {},
+      use_isolating: false,
     )).to eq("N 0.99")
   end
 
   it "renders the function fallback for a non-numeric NUMBER input" do
-    expect(described_class.format("N { NUMBER($n) }", "n" => "soon"))
-      .to eq("N NUMBER()")
+    expect(described_class.format(
+      "N { NUMBER($n) }", {"n" => "soon"}, {}, use_isolating: false,
+    )).to eq("N NUMBER()")
   end
 
   it "matches plural categories for numeric selectors" do
@@ -170,7 +200,7 @@ RSpec.describe Rhoella do
       shadowed = { -named }
       bound = { -named(name: "ISO") }
     FTL
-    expect(bundle.format("shadowed", "name" => "EXTERNAL")).to eq("{$name} Metanorma")
-    expect(bundle.format("bound", "name" => "EXTERNAL")).to eq("ISO Metanorma")
+    expect(bundle.format("shadowed", "name" => "EXTERNAL")).to eq("⁨{$name}⁩ Metanorma")
+    expect(bundle.format("bound", "name" => "EXTERNAL")).to eq("⁨ISO⁩ Metanorma")
   end
 end

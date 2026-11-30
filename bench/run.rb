@@ -23,7 +23,9 @@ ids = catalog.scan(/^([a-z][a-z0-9-]*) = /).flatten
 
 t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 parse_iters.times do
-  bundle = Rhoella::Bundle.new
+  # Isolation off everywhere on the bench (see README) — rhoella
+  # gains the same switch as fluent.
+  bundle = Rhoella::Bundle.new(use_isolating: false)
   bundle.add_resource(resource)
 end
 t1 = Process.clock_gettime(Process::CLOCK_MONOTONIC)

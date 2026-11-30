@@ -4,8 +4,9 @@ One identical workload across every engine: **parse** the 39-file upstream
 fixture corpus as a single concatenated resource (16.4 KB, junk-heavy by
 design), then **format** the 22-message shared catalog (`catalog.ftl`) with
 string-typed variables. fluent's isolation is disabled everywhere
-(`useIsolating: false`) — rhoella does not isolate (isolation is on the
-documented skip list), so this is the honest common-subset comparison.
+(`useIsolating: false`); rhoella ships the same switch and its Ruby
+bench leg passes `use_isolating: false`, so this stays the honest
+common-subset comparison.
 Every reported run is the **best of 3** in-process loops after warmup; the
 format sink (total bytes emitted) must agree across engines before a run
 counts — a sink mismatch means one engine formatted different text, and the

@@ -99,23 +99,35 @@ module Rhoella
   # Fluent pattern and resolves it against the variable bag. The entry
   # point for hosts whose catalogs live outside FTL resources (e.g.
   # label vocabularies carrying message values).
-  def self.format(pattern, vars = {}, messages = {})
+  # Options (pass as a final hash): use_isolating (default true),
+  # locale (default "en-US"). The options hash keeps the vars bag a
+  # trailing literal — a kwargs signature would route it to keywords
+  # on Ruby 3+.
+  def self.format(pattern, vars = {}, messages = {}, options = {})
     table = messages.transform_values do |value|
       [Parser.new(value).parse_elements(stop: nil), {}]
     end
-    Formatter.new(table, vars, functions: Functions::DEFAULT.dup).format_pattern(
+    Formatter.new(table, vars, functions: Functions::DEFAULT.dup,
+                  locale: options.fetch(:locale, "en-US"),
+                  use_isolating: options.fetch(:use_isolating, true)).format_pattern(
       Parser.new(pattern).parse_elements(stop: nil), [])
   end
 
   class Bundle
     DEFAULT_LOCALES = ["en-US"].freeze
 
-    attr_reader :messages, :functions, :locales
+    attr_reader :messages, :functions, :locales, :use_isolating
 
-    def initialize(locales: DEFAULT_LOCALES.dup, functions: Functions::DEFAULT.dup)
+    # `use_isolating` defaults to true, like fluent.js and fluent-rs:
+    # interpolated placeables are wrapped in U+2068/U+2069 isolation
+    # marks (see Formatter::NOT_ISOLATED_ELEMENTS). Hosts rendering into
+    # markup or comparing against isolation-off harnesses pass false.
+    def initialize(locales: DEFAULT_LOCALES.dup, functions: Functions::DEFAULT.dup,
+                   use_isolating: true)
       @messages = {}
       @locales = locales
       @functions = functions
+      @use_isolating = use_isolating
     end
 
     # Register a function callable. Registered functions participate in
@@ -144,8 +156,9 @@ module Rhoella
       raise ResolutionError, "message #{id.inspect} has no value" if pattern.nil?
 
       stack = attribute ? [] : [id]
-      Formatter.new(@messages, vars, functions: @functions,
-                                    locale: @locales.first).format_pattern(pattern, stack)
+      Formatter.new(@messages, vars, functions: @functions, locale: @locales.first,
+                                    use_isolating: @use_isolating)
+                .format_pattern(pattern, stack)
     end
 
     Message = Struct.new(:id, :pattern, :attributes, keyword_init: true)
@@ -690,33 +703,49 @@ module Rhoella
   end
 
   class Formatter
+    # fluent-rs isolation (pattern.rs): a placeable is wrapped in
+    # U+2068/U+2069 when useIsolating is on and the pattern carries more
+    # than one element — except bare message references, bare term
+    # references and string literals, which are never isolated.
+    NOT_ISOLATED_ELEMENTS = %i[text units message_ref term_ref].freeze
+
     attr_reader :budget
 
-    def initialize(messages, vars, budget = nil, functions: {}, locale: "en-US")
+    def initialize(messages, vars, budget = nil, functions: {}, locale: "en-US",
+                   use_isolating: false)
       @messages = messages
       @vars = vars || {}
       @budget = budget || Budget.new
       @functions = functions
       @locale = locale
+      @use_isolating = use_isolating
     end
 
     def format_pattern(elements, stack)
+      isolate = @use_isolating && elements.length > 1
       elements.map do |element|
-        case element[0]
-        when :text then element[1]
-        when :units then decode_units(element[1])
-        when :var then format_var(element[1])
-        when :message_ref then format_ref(element[1], stack)
-        when :message_attr then format_attr_ref(element[1], element[2], stack)
-        when :term_ref then format_term(element[1], element[2], stack)
-        when :term_attr then format_term_attr(element[1], element[2], element[3], stack)
-        when :func_ref then format_function(element[1], element[2], stack)
-        when :select then format_select(element, stack)
-        end
+        rendered = render_element(element, stack)
+        next rendered if !isolate || NOT_ISOLATED_ELEMENTS.include?(element[0])
+
+        "\u{2068}#{rendered}\u{2069}"
       end.join
     end
 
     private
+
+    def render_element(element, stack)
+      case element[0]
+      when :text then element[1]
+      when :units then decode_units(element[1])
+      when :var then format_var(element[1])
+      when :message_ref then format_ref(element[1], stack)
+      when :message_attr then format_attr_ref(element[1], element[2], stack)
+      when :term_ref then format_term(element[1], element[2], stack)
+      when :term_attr then format_term_attr(element[1], element[2], element[3], stack)
+      when :func_ref then format_function(element[1], element[2], stack)
+      when :select then format_select(element, stack)
+      end
+    end
 
     def decode_units(units)
       Parser.decode_units(units)
@@ -772,7 +801,8 @@ module Rhoella
       # only the call arguments are visible inside.
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale)
+      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale,
+                    use_isolating: @use_isolating)
         .format_pattern(entry_pattern(entry), stack + [id])
     end
 
@@ -790,7 +820,8 @@ module Rhoella
       # term references (upstream: {-ship.gender(style: "chicago")}).
       named = args ? args[:named] : {}
       bound = named.transform_values { |element| render_arg(element, stack) }
-      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale)
+      Formatter.new(@messages, bound, @budget, functions: @functions, locale: @locale,
+                    use_isolating: @use_isolating)
         .format_pattern(elements, stack + [cycle_key])
     end
 

@@ -22,7 +22,10 @@
 #                 plus the vendored compact rule strings, no ICU) match
 #                 [one]/[other]-style keys for numeric selectors; the
 #                 class stays in the report to show the count at zero
-#   isolation   — U+2068/U+2069 placeable isolation
+#   isolation   — resolved: U+2068/U+2069 placeable isolation ships
+#                 behind the useIsolating switch (default true, like
+#                 fluent); the class stays in the report to show the
+#                 count at zero
 #   null-value  — the upstream divergence where fluent-rs returns the
 #                 null value for a direct format of a no-value message
 #                 and rhoella raises
@@ -40,6 +43,13 @@ require "rhoella"
 
 BEHAVIOR_DIR = File.expand_path("../testsuite/upstream/behavior", __dir__)
 
+# The fixture suite's own defaults (defaults.yaml: useIsolating false,
+# locales en-US) seed every suite's effective bundle config; a suite's
+# `bundles:` first entry overrides its parent scope.
+SUITE_DEFAULTS = YAML.safe_load(
+  File.read(File.join(BEHAVIOR_DIR, "defaults.yaml")), aliases: true
+)["bundle"] || {}
+
 # Suites deliberately outside the minimal subset, with the named reason
 # each carries:
 # * transform — the case-transform bundle option is not implemented
@@ -55,11 +65,9 @@ SKIPPED_SUITES = {
 
 # Suites skipped while a class of engine work is outstanding; each
 # un-skips when the matching engine capability lands:
-# * isolating — U+2068/U+2069 placeable isolation (useIsolating)
 # * values_format — direct attribute-format API variants and the
 #   null-value "{???}" crash shape
 PENDING_SUITES = {
-  "isolating" => :isolation,
   "values_format" => :null_value,
 }.freeze
 
@@ -131,7 +139,10 @@ end
 # NUMBER, or the harness implementation); the locale list drives the
 # CLDR plural-category lookup.
 def build_bundle(config)
-  bundle = Rhoella::Bundle.new(locales: config.fetch("locales", Rhoella::Bundle::DEFAULT_LOCALES))
+  bundle = Rhoella::Bundle.new(
+    locales: config.fetch("locales", Rhoella::Bundle::DEFAULT_LOCALES),
+    use_isolating: config.fetch("useIsolating", true),
+  )
   config.fetch("functions", []).each do |name|
     impl = Rhoella::Functions::DEFAULT[name] || HARNESS_FUNCTIONS[name]
     raise "no implementation for fixture function #{name}" unless impl
@@ -146,7 +157,7 @@ Dir[File.join(BEHAVIOR_DIR, "*.yaml")].sort.each do |file|
   doc = YAML.safe_load(File.read(file), permitted_classes: [Date, Time],
                                     aliases: true)
   (doc["suites"] || []).each do |suite|
-    each_leaf(suite, suite_name, {}) do |leaf, path, config|
+    each_leaf(suite, suite_name, SUITE_DEFAULTS) do |leaf, path, config|
       (leaf["tests"] || []).each do |test|
         # Upstream semantics: each test formats against a fresh bundle —
         # the suite-level resources plus the test's own. Some fixtures
