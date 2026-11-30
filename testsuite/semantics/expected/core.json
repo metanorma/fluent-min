@@ -4,19 +4,19 @@
     "vars": {
       "name": "TSE"
     },
-    "expected": "Hello, TSE!"
+    "expected": "Hello, ⁨TSE⁩!"
   },
   "hello-missing-var": {
     "message": "hello",
     "vars": {},
-    "expected": "Hello, {$name}!"
+    "expected": "Hello, ⁨{$name}⁩!"
   },
   "greeting": {
     "message": "greeting",
     "vars": {
       "version": "2.1"
     },
-    "expected": "Welcome to Metanorma 2.1."
+    "expected": "Welcome to Metanorma ⁨2.1⁩."
   },
   "ref-msg": {
     "message": "ref-msg",
@@ -24,14 +24,14 @@
       "name": "X",
       "version": "1.0"
     },
-    "expected": "See Hello, X! and Welcome to Metanorma 1.0.."
+    "expected": "See Hello, ⁨X⁩! and Welcome to Metanorma ⁨1.0⁩.."
   },
   "multiline": {
     "message": "multiline",
     "vars": {
       "thing": "boxes"
     },
-    "expected": "This is line one with boxes.\nThis is line two with extra   spaces."
+    "expected": "This is line one with ⁨boxes⁩.\nThis is line two with extra   spaces."
   },
   "selector-one": {
     "message": "selector",
@@ -52,7 +52,7 @@
     "vars": {
       "count": "9"
     },
-    "expected": "9 items."
+    "expected": "⁨9⁩ items."
   },
   "nested-admin-one": {
     "message": "nested-select",
@@ -68,7 +68,7 @@
       "role": "admin",
       "count": "5"
     },
-    "expected": "5 admin items."
+    "expected": "⁨5⁩ admin items."
   },
   "nested-user": {
     "message": "nested-select",
@@ -88,7 +88,7 @@
   "empty": {
     "message": "empty",
     "vars": {},
-    "error": "ResolutionError"
+    "expected": null
   },
   "only-continuation": {
     "message": "only-continuation",
@@ -103,17 +103,17 @@
   "term-param": {
     "message": "term-param",
     "vars": {},
-    "expected": "ISO Metanorma"
+    "expected": "⁨ISO⁩ Metanorma"
   },
   "msg-attr-ref": {
     "message": "msg-attr-ref",
     "vars": {},
-    "expected": "See the introduction."
+    "expected": "See ⁨the introduction⁩."
   },
   "term-attr-ref": {
     "message": "term-attr-ref",
     "vars": {},
-    "expected": "See the standard."
+    "expected": "See ⁨the standard⁩."
   },
   "attr-selector": {
     "message": "attr-selector",
@@ -123,19 +123,73 @@
   "missing-attr-ref": {
     "message": "missing-attr-ref",
     "vars": {},
-    "expected": "See {brand-msg.absent} here."
+    "expected": "See ⁨{brand-msg.absent}⁩ here."
   },
   "func-unknown": {
     "message": "func-unknown",
     "vars": {
       "n": 3
     },
-    "expected": "N {NUMBER()}"
+    "expected": "N ⁨{UNREGISTERED()}⁩"
   },
   "func-missing-var": {
     "message": "func-missing-var",
     "vars": {},
     "expected": "{FN()}"
+  },
+  "func-number": {
+    "message": "func-number",
+    "vars": {
+      "n": 3
+    },
+    "expected": "N ⁨3⁩"
+  },
+  "func-number-fraction": {
+    "message": "func-number-fraction",
+    "vars": {
+      "n": 3
+    },
+    "expected": "N ⁨3.00⁩"
+  },
+  "func-number-grouping": {
+    "message": "func-number-grouping",
+    "vars": {
+      "n": "1234.5"
+    },
+    "expected": "N ⁨1,234.5⁩"
+  },
+  "select-plural-one": {
+    "message": "select-plural",
+    "vars": {
+      "n": 1
+    },
+    "expected": "one item"
+  },
+  "select-plural-other": {
+    "message": "select-plural",
+    "vars": {
+      "n": 2
+    },
+    "expected": "many items"
+  },
+  "select-plural-decimal": {
+    "message": "select-plural",
+    "vars": {
+      "n": "1.5"
+    },
+    "expected": "many items"
+  },
+  "select-plural-exact": {
+    "message": "select-plural-exact",
+    "vars": {
+      "n": "3"
+    },
+    "expected": "exactly three"
+  },
+  "null-value-direct": {
+    "message": "null-value-message",
+    "vars": {},
+    "expected": null
   },
   "unicode-U-escape": {
     "message": "unicode-U-escape",
@@ -157,7 +211,7 @@
     "vars": {
       "name": "EXTERNAL"
     },
-    "expected": "{$name} Metanorma"
+    "expected": "⁨{$name}⁩ Metanorma"
   },
   "attr-args-placeable": {
     "message": "attr-args-placeable",
@@ -187,6 +241,6 @@
   "attr-self-ref": {
     "message": "attr-self-ref",
     "vars": {},
-    "expected": "See Qux Attribute."
+    "expected": "See ⁨Qux Attribute⁩."
   }
 }

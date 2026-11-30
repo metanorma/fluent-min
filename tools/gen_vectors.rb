@@ -5,7 +5,8 @@
 # testsuite/semantics/expected/core.json and testsuite/semantics/expected/errors.json.
 
 require "json"
-require_relative "../reference/ruby/rhoella"
+$LOAD_PATH.unshift(File.expand_path("../reference/ruby", __dir__))
+require "rhoella"
 
 # Optional fourth element: resource file (default: core.ftl).
 CORE_CASES = [
@@ -31,6 +32,14 @@ CORE_CASES = [
   ["missing-attr-ref", "missing-attr-ref", {}, "testsuite/semantics/resources/features.ftl"],
   ["func-unknown", "func-unknown", {"n" => 3}, "testsuite/semantics/resources/features.ftl"],
   ["func-missing-var", "func-missing-var", {}, "testsuite/semantics/resources/features.ftl"],
+  ["func-number", "func-number", {"n" => 3}, "testsuite/semantics/resources/features.ftl"],
+  ["func-number-fraction", "func-number-fraction", {"n" => 3}, "testsuite/semantics/resources/features.ftl"],
+  ["func-number-grouping", "func-number-grouping", {"n" => "1234.5"}, "testsuite/semantics/resources/features.ftl"],
+  ["select-plural-one", "select-plural", {"n" => 1}, "testsuite/semantics/resources/features.ftl"],
+  ["select-plural-other", "select-plural", {"n" => 2}, "testsuite/semantics/resources/features.ftl"],
+  ["select-plural-decimal", "select-plural", {"n" => "1.5"}, "testsuite/semantics/resources/features.ftl"],
+  ["select-plural-exact", "select-plural-exact", {"n" => "3"}, "testsuite/semantics/resources/features.ftl"],
+  ["null-value-direct", "null-value-message", {}, "testsuite/semantics/resources/features.ftl"],
   ["unicode-U-escape", "unicode-U-escape", {}, "testsuite/semantics/resources/features.ftl"],
   ["unicode-u-escape", "unicode-u-escape", {}, "testsuite/semantics/resources/features.ftl"],
   ["deep-chain", "deep1", {}, "testsuite/semantics/resources/depth.ftl"],

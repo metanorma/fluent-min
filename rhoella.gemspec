@@ -9,8 +9,8 @@ Gem::Specification.new do |spec|
   spec.email = ["open.source@ribose.com"]
   spec.summary = "Rhoella: a minimal Fluent (FTL) engine for Metanorma"
   spec.description = "Rhoella — from the Greek rhoia, the flow — a minimal Fluent localization engine: messages with " \
-    "pattern values, variable and message-reference placeables, selectors " \
-    "with exact matching, bounded resolution with cycle errors."
+    "pattern values, variable and message-reference placeables, a function registry with the NUMBER builtin, " \
+    "CLDR plural-category selectors, Unicode placeable isolation, and bounded resolution with cycle errors."
   spec.homepage = "https://github.com/rhoella/rhoella"
   spec.license = "BSD-2-Clause"
 

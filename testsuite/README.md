@@ -84,9 +84,14 @@ The suite is versioned by the `VERSION` file and `v`-prefixed tags of
 this repository. Every content tranche bumps `VERSION`, tags the
 snapshot, and consumers bump their pinned ref deliberately. The suite
 content is generated from rhoella/rhoella at commit
-`198ad134dc52ed4dd355bad7369f1cb6ec0d7036` (2026-11-29); `v0.1.1`
-carries the same vectors as `v0.1.0` and corrects the documented
-consumption command (the CI diff excludes the clone's `.git`
-metadata). The runtime contract — layout, manifest schema, fixture
-formats, vector formats, consumption rules — is specified in
-`RUNTIME-CONTRACT.md`.
+`GENERATED_AT_SHA` (2026-11-30). `v0.1.1` carried the same vectors as
+`v0.1.0` and corrected the documented consumption command (the CI diff
+excludes the clone's `.git` metadata). `v0.1.2` widens the vectors
+with the new engine coverage — the function registry (the NUMBER
+builtin), CLDR plural-category selectors, Unicode placeable isolation
+at the engine defaults (useIsolating on) and the null-value ruling (a
+direct format of a no-value message now yields null) — and the
+behavior suite stands at 149 passing asserts with every remaining skip
+classified in the runner. The runtime contract — layout, manifest
+schema, fixture formats, vector formats, consumption rules — is
+specified in `RUNTIME-CONTRACT.md`.
