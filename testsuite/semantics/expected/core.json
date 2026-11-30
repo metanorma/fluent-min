@@ -242,5 +242,145 @@
     "message": "attr-self-ref",
     "vars": {},
     "expected": "See Qux Attribute."
+  },
+  "cldr-clause": {
+    "message": "clause",
+    "vars": {
+      "n": 42
+    },
+    "expected": "Clause forty-two"
+  },
+  "cldr-clause-ja": {
+    "message": "clause-ja",
+    "vars": {
+      "n": 42
+    },
+    "expected": "Clause 四十二"
+  },
+  "cldr-clause-zh": {
+    "message": "clause-zh",
+    "vars": {
+      "n": 42
+    },
+    "expected": "Clause 四十二"
+  },
+  "cldr-clause-big": {
+    "message": "clause-big",
+    "vars": {
+      "n": 12345
+    },
+    "expected": "Clause 一万二千三百四十五"
+  },
+  "cldr-clause-negative": {
+    "message": "clause-negative",
+    "vars": {
+      "n": -3
+    },
+    "expected": "Clause minus three"
+  },
+  "cldr-annex": {
+    "message": "annex",
+    "vars": {
+      "n": 3
+    },
+    "expected": "Annex third"
+  },
+  "cldr-annex-de": {
+    "message": "annex-de",
+    "vars": {
+      "n": 9
+    },
+    "expected": "Annex neunte"
+  },
+  "cldr-annex-ja": {
+    "message": "annex-ja",
+    "vars": {
+      "n": 3
+    },
+    "expected": "Annex 第三"
+  },
+  "cldr-annex-hundred": {
+    "message": "annex-hundred",
+    "vars": {
+      "n": 100
+    },
+    "expected": "Annex ein­hundertste"
+  },
+  "cldr-refs": {
+    "message": "refs",
+    "vars": {
+      "items": [
+        "ISO",
+        "IEC",
+        "ITU"
+      ]
+    },
+    "expected": "See ISO, IEC, and ITU"
+  },
+  "cldr-refs-or": {
+    "message": "refs-or",
+    "vars": {
+      "items": [
+        "ISO",
+        "IEC",
+        "ITU"
+      ]
+    },
+    "expected": "See ISO, IEC, or ITU"
+  },
+  "cldr-refs-ja": {
+    "message": "refs-ja",
+    "vars": {
+      "items": [
+        "ISO",
+        "IEC",
+        "ITU"
+      ]
+    },
+    "expected": "See ISO、IEC、ITU"
+  },
+  "cldr-refs-zh": {
+    "message": "refs-zh",
+    "vars": {
+      "items": [
+        "ISO",
+        "IEC",
+        "ITU"
+      ]
+    },
+    "expected": "See ISO、IEC和ITU"
+  },
+  "cldr-refs-single": {
+    "message": "refs-single",
+    "vars": {
+      "items": [
+        "ISO"
+      ]
+    },
+    "expected": "See ISO"
+  },
+  "cldr-refs-unknown-locale": {
+    "message": "refs-unknown-locale",
+    "vars": {
+      "items": [
+        "ISO",
+        "IEC"
+      ]
+    },
+    "expected": "See ISO, IEC"
+  },
+  "cldr-spellout-fallback": {
+    "message": "spellout-fallback",
+    "vars": {
+      "n": "soon"
+    },
+    "expected": "SPELLOUT()"
+  },
+  "cldr-ordinal-fallback": {
+    "message": "ordinal-fallback",
+    "vars": {
+      "n": 1.5
+    },
+    "expected": "ORDINAL()"
   }
 }

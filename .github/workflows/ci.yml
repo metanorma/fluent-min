@@ -22,6 +22,8 @@ jobs:
         run: ruby tools/run_conformance.rb
       - name: Upstream resolution conformance (fluent-rs behavior fixtures)
         run: ruby tools/run_behavior.rb
+      - name: The sealed CLDR package verifies against its manifest seal
+        run: ruby tools/verify_cldr.rb
 
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,

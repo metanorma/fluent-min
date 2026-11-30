@@ -50,6 +50,28 @@ CORE_CASES = [
   ["literal-number-selector", "literal-number-selector", {}, "testsuite/semantics/resources/features.ftl"],
   ["null-value-ref", "null-value-ref", {}, "testsuite/semantics/resources/features.ftl"],
   ["attr-self-ref", "attr-self-ref", {}, "testsuite/semantics/resources/features.ftl"],
+  # The CLDR package surfaces (rhoella#22/#23): SPELLOUT, ORDINAL, LIST
+  # through the default registry, en plus ja/zh catalogs.
+  ["cldr-clause", "clause", {"n" => 42}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-clause-ja", "clause-ja", {"n" => 42}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-clause-zh", "clause-zh", {"n" => 42}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-clause-big", "clause-big", {"n" => 12345}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-clause-negative", "clause-negative", {"n" => -3}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-annex", "annex", {"n" => 3}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-annex-de", "annex-de", {"n" => 9}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-annex-ja", "annex-ja", {"n" => 3}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-annex-hundred", "annex-hundred", {"n" => 100}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs", "refs", {"items" => ["ISO", "IEC", "ITU"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs-or", "refs-or", {"items" => ["ISO", "IEC", "ITU"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs-ja", "refs-ja", {"items" => ["ISO", "IEC", "ITU"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs-zh", "refs-zh", {"items" => ["ISO", "IEC", "ITU"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs-single", "refs-single", {"items" => ["ISO"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-refs-unknown-locale", "refs-unknown-locale",
+   {"items" => ["ISO", "IEC"]}, "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-spellout-fallback", "spellout-fallback", {"n" => "soon"},
+   "testsuite/semantics/resources/cldr.ftl"],
+  ["cldr-ordinal-fallback", "ordinal-fallback", {"n" => 1.5},
+   "testsuite/semantics/resources/cldr.ftl"],
 ].freeze
 
 ERROR_CASES = [

@@ -38,26 +38,69 @@ semantic, four runtimes:
 
 Functions resolve through a per-bundle registry — the resolver has no
 hard-coded builtins. A bundle starts with the default registry, which
-carries **NUMBER** (fluent NUMBER semantics for the default locale:
-three-digit grouping, half-up rounding to `maximumFractionDigits`
-— default 3 — zero-padding to `minimumFractionDigits` and
-`minimumIntegerDigits`, `useGrouping: "false"` to disable separators;
-decimal-string math, no Float artifacts). Hosts add their own with
-`bundle.register(name, callable)`; the callable receives the rendered
-positional arguments and named options (strings) and returns the
-rendered string, raising `Rhoella::FunctionError` for invalid
-arguments (rendered as the `FN()` argument-error fallback). An
+carries:
+
+- **NUMBER** — fluent NUMBER semantics for the default locale:
+  three-digit grouping, half-up rounding to `maximumFractionDigits`
+  (default 3), zero-padding to `minimumFractionDigits` and
+  `minimumIntegerDigits`, `useGrouping: "false"` to disable separators;
+  decimal-string math, no Float artifacts
+- **SPELLOUT** — RBNF-backed number spelling over the sealed CLDR
+  package: `{ SPELLOUT($n, locale: "ja", ruleset: "spellout-cardinal") }`;
+  the ruleset defaults to the locale's citation cardinal (the artifact's
+  role — masculine/sinokorean where CLDR genders the forms)
+- **ORDINAL** — the spellout-ordinal surface (`1st` → "first", ja
+  "第…"), defaulting to the locale's citation ordinal role
+- **LIST** — the fluent list-conjunction builtin over the baked CLDR
+  listPatterns: `{ LIST($items, conj: "and"/"or"/"unit") }` joins
+  already-localized items with the locale's start/middle/end/"2"
+  pairs; array variables render ", "-joined (fluent semantics), and a
+  locale the package lacks falls back to the bare ", " join
+
+Hosts add their own with `bundle.register(name, callable)`; the callable
+receives the rendered positional arguments and named options (strings)
+and returns the rendered string, raising `Rhoella::FunctionError` for
+invalid arguments (rendered as the `FN()` argument-error fallback). An
 unregistered name renders the `{FN()}` unknown-function fallback, per
 upstream.
+
+## The sealed CLDR package (vendor/cldr/)
+
+The locale data is a sealed package baked offline from
+unicode-org/cldr-json at a pinned release (CLDR 49 as shipped — the pin
+is the `CLDR_RELEASE` constant in `tools/bake_cldr.rb`, env-overridable
+for the owner's final call): plural rule strings, gregorian calendar
+symbols, RBNF spellout/ordinal rule sets and list patterns for en, ja,
+zh, zh-Hant, fr, de, es, ru, ar, ko, it, pt. The bake writes
+`manifest.json` with a sha256 per artifact — the seal — and every
+engine read is lazy and checksum-verified against it; a corrupted
+package raises `Rhoella::CldrError` instead of serving wrong locale
+data. Renders NEVER generate data: the artifacts are committed, CI
+verifies the seal (`ruby tools/verify_cldr.rb`), and re-baking is a
+deliberate, release-pinned act. The twitter_cldr equivalence sweep
+(`ruby tools/verify_cldr.rb --twitter`, local — twitter_cldr is not a
+dependency) pins the retirement evidence: en/ja/zh spellout, ordinals,
+calendars and plurals byte-identical against twitter_cldr 6.14.
+
+The engine API (Kaleidl-style module functions): `Rhoella.spellout(n,
+locale:, ruleset:)`, `Rhoella.ordinal(n, locale:, ruleset:)`,
+`Rhoella.calendar_symbols(locale)`, `Rhoella.plural_category(n,
+locale:, type:)` and `Rhoella.list(items, locale:, conj:, style:)`.
+Rule syntax the RBNF evaluator does not implement raises
+`Rhoella::Rbnf::UnsupportedRuleError` — the evaluator renders the
+baked rule shapes (base values, `<<`/`>>`, ruleset references, decimal
+formats, `[optional]` and the TR35 `[left|right]` alternative,
+`$(cardinal,…)$` agreement; integers) and fails loudly on anything
+else, never silently wrong.
 
 ## Selectors, plurals and isolation
 
 - selector matching is exact string equality first; a numeric selector
   value with no exact match falls back to the **CLDR plural category**
   for the bundle locale (`[one]`/`[other]`-style keys). The plural
-  rules are vendored as the compact CLDR rule strings (no ICU
-  dependency; `Rhoella::PluralRules`, CLDR 47, pluggable by locale
-  key; `en` ships)
+  rules are the compact CLDR rule strings, package-fed from the sealed
+  data (no ICU dependency; `Rhoella::PluralRules`, cardinal + ordinal
+  tables, `RULES` as the locale-keyed override table)
 - **isolation** is on by default, like fluent.js and fluent-rs
   (`Bundle.new(use_isolating: false)` to switch off): a placeable in a
   multi-element pattern is wrapped in U+2068/U+2069 — except bare
