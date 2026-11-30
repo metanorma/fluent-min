@@ -99,17 +99,19 @@ module Rhoella
   # Fluent pattern and resolves it against the variable bag. The entry
   # point for hosts whose catalogs live outside FTL resources (e.g.
   # label vocabularies carrying message values).
-  # Options (pass as a final hash): use_isolating (default true),
-  # locale (default "en-US"). The options hash keeps the vars bag a
-  # trailing literal — a kwargs signature would route it to keywords
-  # on Ruby 3+.
+  # Options (pass as a final hash): use_isolating (default FALSE —
+  # this engine feeds normative publication, and isolation marks in
+  # published output are display machinery; hosts that want fluent's
+  # bidi isolation pass true), locale (default "en-US"). The options
+  # hash keeps the vars bag a trailing literal — a kwargs signature
+  # would route it to keywords on Ruby 3+.
   def self.format(pattern, vars = {}, messages = {}, options = {})
     table = messages.transform_values do |value|
       [Parser.new(value).parse_elements(stop: nil), {}]
     end
     Formatter.new(table, vars, functions: Functions::DEFAULT.dup,
                   locale: options.fetch(:locale, "en-US"),
-                  use_isolating: options.fetch(:use_isolating, true)).format_pattern(
+                  use_isolating: options.fetch(:use_isolating, false)).format_pattern(
       Parser.new(pattern).parse_elements(stop: nil), [])
   end
 
@@ -118,12 +120,16 @@ module Rhoella
 
     attr_reader :messages, :functions, :locales, :use_isolating
 
-    # `use_isolating` defaults to true, like fluent.js and fluent-rs:
-    # interpolated placeables are wrapped in U+2068/U+2069 isolation
-    # marks (see Formatter::NOT_ISOLATED_ELEMENTS). Hosts rendering into
-    # markup or comparing against isolation-off harnesses pass false.
+    # `use_isolating` defaults to FALSE. fluent.js and fluent-rs default
+    # to true because they target display surfaces; this engine feeds
+    # NORMATIVE publication (metanorma documents; kaleidl label
+    # catalogs resolve through it), where U+2068/U+2069 marks in the
+    # published artifact are wrong — and platform-independent output
+    # must not silently change with engine defaults. The 0.1.3 release
+    # shipped default-on and broke the downstream kaleidl golden
+    # vectors; hosts that want fluent's bidi isolation pass true.
     def initialize(locales: DEFAULT_LOCALES.dup, functions: Functions::DEFAULT.dup,
-                   use_isolating: true)
+                   use_isolating: false)
       @messages = {}
       @locales = locales
       @functions = functions

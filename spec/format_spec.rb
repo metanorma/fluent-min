@@ -7,14 +7,17 @@ require "rhoella"
 # Regression: the v2 parser rewrite dropped Parser.pattern_of and left
 # this entry point broken; nothing in the parse suite exercises it.
 RSpec.describe Rhoella do
+  # The default is isolation OFF (normative publication — see
+  # Bundle's default); hosts wanting fluent's bidi isolation pass
+  # use_isolating: true.
   it "formats variables" do
     expect(described_class.format("Hello, { $name }!", "name" => "TSE"))
-      .to eq("Hello, ⁨TSE⁩!")
+      .to eq("Hello, TSE!")
   end
 
   it "formats number literals" do
     expect(described_class.format("Note { $n } to entry", "n" => 1))
-      .to eq("Note ⁨1⁩ to entry")
+      .to eq("Note 1 to entry")
   end
 
   it "resolves message references against the catalog" do
@@ -22,7 +25,7 @@ RSpec.describe Rhoella do
       "Welcome to { -product } { $version }.",
       {"version" => "2.1"},
       {"-product" => "Metanorma"},
-    )).to eq("Welcome to Metanorma ⁨2.1⁩.")
+    )).to eq("Welcome to Metanorma 2.1.")
   end
 
   it "combines surrogate pairs straddling adjacent string literals" do
@@ -33,8 +36,8 @@ RSpec.describe Rhoella do
     expect(described_class.format("See { nowhere } here")).to eq("See {nowhere} here")
   end
 
-  it "isolates interpolated placeables by default, like fluent" do
-    bundle = Rhoella::Bundle.new.add_resource(<<~FTL)
+  it "isolates interpolated placeables when use_isolating is on" do
+    bundle = Rhoella::Bundle.new(use_isolating: true).add_resource(<<~FTL)
       hi = Hi { $name }!
       ref = { $name } { intro }
       intro = brand
@@ -89,7 +92,7 @@ RSpec.describe Rhoella do
         .attr = the introduction
     FTL
     expect(bundle.format("key")).to eq("Welcome to Metanorma.")
-    expect(bundle.format("intro")).to eq("See ⁨the introduction⁩ details.")
+    expect(bundle.format("intro")).to eq("See the introduction details.")
   end
 
   it "renders missing variables and unknown functions as source fallbacks" do
@@ -211,7 +214,7 @@ RSpec.describe Rhoella do
       shadowed = { -named }
       bound = { -named(name: "ISO") }
     FTL
-    expect(bundle.format("shadowed", "name" => "EXTERNAL")).to eq("⁨{$name}⁩ Metanorma")
-    expect(bundle.format("bound", "name" => "EXTERNAL")).to eq("⁨ISO⁩ Metanorma")
+    expect(bundle.format("shadowed", "name" => "EXTERNAL")).to eq("{$name} Metanorma")
+    expect(bundle.format("bound", "name" => "EXTERNAL")).to eq("ISO Metanorma")
   end
 end
