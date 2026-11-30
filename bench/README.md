@@ -17,23 +17,28 @@ number is discarded.
 |---|---|---|---|---|
 | rhoella-rs | 310 | 51.6 | 0.57 | 134400 |
 | fluent-rs 0.16 | 65.5 | 244.1 | 0.10 | 134400 |
-| rhoella-ts | 1194 | 13.4 | 0.53 | 131400* |
-| fluent.js 0.19 | 852 | 18.7 | 0.52 | 131400* |
+| rhoella-ts | 562 | 28.3 | 0.37 | 131400 |
+| fluent.js 0.19 | 769 | 20.7 | 0.39 | 131400 |
 | rhoella-py | 3103 | 5.1 | 1.63 | 131400 |
 | python-fluent 0.4 | 22815 | 0.7 | 4.36 | 131400 |
 | rhoella-ruby | 5204 | 3.1 | 1.49 | 131400 |
 
-\* the ts/js pair ran with the pre-catalog-fix term-attr lines removed
-differently — rerun both legs together before quoting absolute sinks across
-pairs. Within a pair the sink always agreed, which is the requirement.
+\* the rust pair ran with the pre-catalog-fix term-attr lines
+included, so its sink stands apart; the ts/js pair was rerun together
+(2026-11-30, best of 6 at 400/600 iterations) and its sink agrees at
+131400. Within a pair the sink always agrees, which is the
+requirement.
 
 ## Verdict against "beat the reference runtimes everywhere"
 
 - **rust**: fluent-rs parses **4.8× faster** and formats **5.7× faster**
   than rhoella-rs. We lose both. This is the flagship gap (zero-copy parse,
   format into a caller buffer, kill per-op allocations).
-- **typescript**: fluent.js parses 1.4× faster; format is a tie (0.53 vs
-  0.52 µs/op). Close the parse gap (allocation churn in the line machine).
+- **typescript**: rhoella-ts parses **1.4× faster** than fluent.js
+  (562 vs 769 µs — the parse allocation churn is fixed: shared junk
+  signal instead of per-entry Error construction, sticky regexes over
+  cursor slices, bulk text runs, allocation-free blankness and brace
+  balance); format is a tie (0.37 vs 0.39 µs/op).
 - **python**: rhoella-py **wins both** — 7.4× faster parse, 2.7× faster
   format than python-fluent.
 - **ruby**: no official Fluent runtime exists; rhoella-ruby stands alone
