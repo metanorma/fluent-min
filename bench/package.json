@@ -1,4 +1,7 @@
 {
+  "name": "rhoella-bench",
+  "private": true,
+  "description": "Node-side deps for the fluent.js benchmark leg (run.mjs)",
   "dependencies": {
     "@fluent/bundle": "^0.19.1"
   }
