@@ -4,3 +4,5 @@ package-lock.json
 Cargo.lock
 __pycache__/
 *.pyc
+bench/node_modules/
+bench/rs/target/

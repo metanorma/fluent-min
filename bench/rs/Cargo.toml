@@ -1,0 +1,13 @@
+[package]
+name = "rhoella-fluent-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rhoella = { path = "../../../rhoella-rs" }
+fluent = "0.16"
+unic-langid = { version = "0.9", features = ["macros"] }
+
+[profile.release]
+opt-level = 3
