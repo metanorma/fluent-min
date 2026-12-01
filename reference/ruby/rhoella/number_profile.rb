@@ -39,9 +39,24 @@ module Rhoella
                   "even" => BigDecimal::ROUND_HALF_EVEN }.freeze
 
     class << self
+      # The native core seam (rhoella#31): when the magnus extension is
+      # built and required, render_number routes to the Rust engine —
+      # byte-identity by construction. The pure implementation stays
+      # until the binding passes the full suite (the migration law).
+      def native!
+        require "rhoella_native_ext"
+        @native = RhoellaNative::Profiles
+        @native.set_profiles_data_dir(File.expand_path(@data_path)) if @data_path
+      end
+
+      def native?
+        !@native.nil?
+      end
+
       def data_path=(path)
         @data_path = path
         reset!
+        @native&.set_profiles_data_dir(File.expand_path(path))
       end
 
       def reset!
@@ -65,6 +80,20 @@ module Rhoella
       # The interpreter (SPEC §4): parse → flip-select (original value)
       # → round/pad → compose → signs → grouping → affixes.
       def render(value_text, profile: "base", format: nil, lang: "en")
+        if native?
+          begin
+            return @native.render_number(value_text.to_s, profile.to_s,
+                                         format, lang)
+          rescue RuntimeError => e
+            # the magnus seam raises RuntimeError with the core's
+            # "ProfileError: …" message — re-type it for the callers
+            raise ProfileError, e.message.sub(/\AProfileError: /, "") if
+              e.message.start_with?("ProfileError")
+
+            raise
+          end
+        end
+
         rules = resolve(profile: profile, format: format, lang: lang)
         original = value_text.to_s.strip
         value = BigDecimal(original)

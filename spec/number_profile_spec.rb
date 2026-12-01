@@ -10,6 +10,14 @@ require "rhoella"
 RSpec.describe Rhoella::Profiles do
   before :all do
     described_class.data_path = File.expand_path("../vendor/profiles", __dir__)
+    # the Rust core via magnus (rhoella#31): the native path renders the
+    # SAME corpus through the same engine the ts/py/rs suites run.
+    require "rbconfig"
+    ext = File.expand_path("../lib/rhoella_native/rhoella_native_ext.bundle", __dir__)
+    if File.exist?(ext)
+      $LOAD_PATH.unshift(File.dirname(ext))
+      described_class.native!
+    end
   end
 
   def render(value, **opts)

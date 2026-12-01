@@ -7,3 +7,5 @@ __pycache__/
 bench/node_modules/
 bench/rs/target/
 .cldr-cache/
+ext/rhoella_native/target/
+lib/rhoella_native/*.bundle
