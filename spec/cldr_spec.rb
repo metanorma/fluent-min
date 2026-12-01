@@ -10,9 +10,8 @@ require "rhoella"
 RSpec.describe Rhoella::Cldr do
   it "reports the pinned release and the baked locale set" do
     expect(described_class.release).to eq("49.0.0")
-    expect(described_class.locales).to eq(
-      %w[en ja zh zh-Hant fr de es ru ar ko it pt]
-    )
+    expect(described_class.locales).to include("en", "ja", "zh", "zh-Hant")
+    expect(described_class.locales.length).to eq(38)
   end
 
   it "verifies every artifact against the manifest seal" do
@@ -124,6 +123,40 @@ RSpec.describe Rhoella::Cldr do
     it "raises on unknown conjunctions and styles" do
       expect { Rhoella.list(["a"], conj: "nor") }.to raise_error(Rhoella::CldrError, /conjunction/)
       expect { Rhoella.list(["a"], style: "narrow") }.to raise_error(Rhoella::CldrError, /style/)
+    end
+  end
+
+  describe "number_symbols (rhoella#25)" do
+    it "serves the sealed symbol record per locale" do
+      record = Rhoella.number_symbols("en")
+      expect(record.dig("symbols", "decimal")).to eq(".")
+      expect(record.dig("symbols", "group")).to eq(",")
+      expect(record.dig("symbols", "plusSign")).to eq("+")
+      expect(record.dig("symbols", "minusSign")).to eq("-")
+      expect(record.dig("symbols", "percentSign")).to eq("%")
+      expect(record["minimum_grouping_digits"]).to eq("1")
+      expect(record["decimal_pattern"]).to eq("#,##0.###")
+    end
+
+    it "serves the plurimath migration set (rhoella-cldr#1)" do
+      expect(Rhoella.number_symbols("de").dig("symbols", "decimal")).to eq(",")
+      expect(Rhoella.number_symbols("de").dig("symbols", "group")).to eq(".")
+      expect(Rhoella.number_symbols("de-CH").dig("symbols", "group")).to eq("'")
+      # CLDR 49 bakes the ASCII apostrophe for it-CH/de-CH (plurimath's
+      # hand table carries ’ — the migration's normative-source delta).
+      expect(Rhoella.number_symbols("it-CH").dig("symbols", "group")).to eq("'")
+      expect(Rhoella.number_symbols("pt-PT").dig("symbols", "group")).to eq(" ")
+      expect(Rhoella.number_symbols("sr-Cyrl-ME").dig("symbols", "decimal")).to eq(",")
+      expect(Rhoella.number_symbols("en-IN").dig("symbols", "group")).to eq(",")
+    end
+
+    it "resolves through the subtag ladder" do
+      expect(Rhoella.number_symbols("en-US")["symbols"])
+        .to eq(Rhoella.number_symbols("en")["symbols"])
+    end
+
+    it "returns nil for locales the package does not carry" do
+      expect(Rhoella.number_symbols("xx")).to be_nil
     end
   end
 

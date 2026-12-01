@@ -145,6 +145,32 @@ RSpec.describe Rhoella do
       .to eq("N -1,234.5")
   end
 
+  it "localizes NUMBER signs against the package when a locale is given" do
+    off = { use_isolating: false }
+    # de: dot group, comma decimal; the no-locale path stays en-US.
+    expect(described_class.format(
+      "N { NUMBER($n, locale: \"de\") }", {"n" => "1234.5"}, {}, off,
+    )).to eq("N 1.234,5")
+    expect(described_class.format(
+      "N { NUMBER($n, locale: \"de-CH\") }", {"n" => "1234567.25"}, {}, off,
+    )).to eq("N 1'234'567.25")
+    # ja: en-shaped symbols — byte-identical to the no-locale path.
+    expect(described_class.format(
+      "N { NUMBER($n, locale: \"ja\") }", {"n" => "-1234.5"}, {}, off,
+    )).to eq("N -1,234.5")
+    # minimumGroupingDigits: min2 locales (es, it, pt-PT…) keep short
+    # integers ungrouped; 4-digit numbers group from 10 000 up.
+    expect(described_class.format(
+      "N { NUMBER($n, locale: \"es\", maximumFractionDigits: 0) }", {"n" => "9999"}, {}, off,
+    )).to eq("N 9999")
+    expect(described_class.format(
+      "N { NUMBER($n, locale: \"es\", maximumFractionDigits: 0) }", {"n" => "10000"}, {}, off,
+    )).to eq("N 10.000")
+    expect {
+      described_class.format("N { NUMBER($n, locale: \"xx\") }", {"n" => 1}, {}, off)
+    }.to raise_error(Rhoella::CldrError, /number symbols/)
+  end
+
   it "rounds NUMBER with decimal-string math, no Float artifacts" do
     expect(described_class.format(
       "N { NUMBER($n, maximumFractionDigits: 2) }", {"n" => "0.995"}, {},

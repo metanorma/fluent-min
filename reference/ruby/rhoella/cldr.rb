@@ -83,6 +83,16 @@ module Rhoella
         load_artifact("list-patterns.json")["locales"]
       end
 
+      # The number-symbol record for a locale (rhoella-cldr#1): the
+      # decimal/group/plus/minus/percent signs, the minimumGroupingDigits
+      # and the decimal pattern — the per-locale symbol set number
+      # formatting needs (the plurimath surface). nil for locales the
+      # package lacks (the fallback law, like plurals).
+      def number_symbols(locale)
+        table = load_artifact("number-symbols.json")["locales"]
+        table[resolve(locale, table.keys)]
+      end
+
       # Join already-localized items with the locale's listPattern
       # (start/middle/end/"2" composition). Locales or types the package
       # lacks fall back to the bare ", " join — the same fallback law as

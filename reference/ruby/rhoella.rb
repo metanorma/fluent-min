@@ -27,12 +27,29 @@ module Rhoella
     # to `minimumFractionDigits` (default 0) and `minimumIntegerDigits`
     # (default 1). `useGrouping: false` disables the separators;
     # unknown options are ignored. The value is decimal-string math —
-    # no Float precision artifacts.
+    # no Float precision artifacts. `locale:` localizes the decimal and
+    # group signs against the sealed CLDR package's number-symbols
+    # record (rhoella-cldr#1) — grouping honors the record's
+    # minimumGroupingDigits and the pattern's group size, and the
+    # minus sign comes from the record; a locale the package lacks
+    # raises CldrError (loud, never silently en-US). Without the option
+    # the package is never touched.
     NUMBER = lambda do |value, **opts|
       match = /\A(-?)(\d+)(?:\.(\d+))?\z/.match(value.to_s.strip)
       raise FunctionError, "NUMBER expects a number, got #{value.inspect}" unless match
 
+      symbols = nil
+      if (locale = opts["locale"])
+        symbols = Cldr.number_symbols(locale) or
+          raise CldrError, "no baked number symbols for locale #{locale.inspect} " \
+                           "(package carries: #{Cldr.locales.join(', ')})"
+      end
+      decimal = symbols ? symbols["symbols"]["decimal"] : "."
+      group = symbols ? symbols["symbols"]["group"] : ","
+      minus = symbols ? symbols["symbols"]["minusSign"] : "-"
+
       sign, int, frac = match[1], match[2], match[3] || ""
+      sign = minus if sign == "-" && symbols
       max_frac = [digits(opts["maximumFractionDigits"]) || 3, 0].max
       min_frac = [digits(opts["minimumFractionDigits"]) || 0, 0].max
       max_frac = min_frac if max_frac < min_frac
@@ -54,9 +71,13 @@ module Rhoella
       min_int = [digits(opts["minimumIntegerDigits"]) || 1, 0].max
       int_str = int_str.rjust(min_int, "0")
       unless opts["useGrouping"].to_s.casecmp("false").zero?
-        int_str = int_str.gsub(/(\d)(?=(\d{3})+$)/, '\1,')
+        width = symbols ? group_width(symbols) : 3
+        min_digits = symbols ? symbols["minimum_grouping_digits"].to_i : 1
+        if int_str.length >= width + min_digits
+          int_str = int_str.gsub(/(\d)(?=(\d{#{width}})+$)/, "\\1#{group}")
+        end
       end
-      "#{sign}#{int_str}#{frac_str.empty? ? "" : ".#{frac_str}"}"
+      "#{sign}#{int_str}#{frac_str.empty? ? "" : "#{decimal}#{frac_str}"}"
     end
 
     # SPELLOUT: RBNF-backed number spelling over the sealed CLDR
@@ -104,6 +125,14 @@ module Rhoella
 
     def self.digits(option)
       Integer(option.to_s) if option.to_s.match?(/\A-?\d+\z/)
+    end
+
+    # The decimal pattern's primary group size ("#,##0.###" → 3; no
+    # separator → 0, never grouped).
+    def self.group_width(symbols)
+      int_part = symbols["decimal_pattern"].split(".", 2).first
+      tail = int_part.split(",", -1).last
+      tail.length
     end
 
     def self.number?(value)
@@ -178,6 +207,15 @@ module Rhoella
   # (the host localizes; rhoella only joins).
   def self.list(items, locale: "en-US", conj: "and", style: "standard")
     Cldr.list(items, locale: locale, conj: conj, style: style)
+  end
+
+  # The number-symbol record for a locale (rhoella#25): decimal/group/
+  # plus/minus/percent signs, minimumGroupingDigits and the decimal
+  # pattern — the per-locale symbol set number formatting needs (the
+  # plurimath surface). nil for locales the package lacks; CldrError
+  # when no package is installed.
+  def self.number_symbols(locale)
+    Cldr.number_symbols(locale)
   end
 
 
