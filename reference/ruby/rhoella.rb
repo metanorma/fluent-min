@@ -168,6 +168,13 @@ module Rhoella
   # against the bundle locale.
   autoload :PluralRules, "rhoella/plural_rules"
 
+  # The number profile interpreter (docs/number-profiles/SPEC.md): the
+  # audited metanorma number-formatting vocabulary as declarative YAML
+  # profiles — Rhoella.render_number is the audited surface; profile
+  # data resolves like the CLDR package (explicit path, the
+  # rhoella-dictionaries gem, or ENV["RHOELLA_PROFILES_DATA"]).
+  autoload :Profiles, "rhoella/number_profile"
+
   # ---------------------------------------------------------------------------
   # The CLDR engine API (Kaleidl-style module functions): the audited
   # surface every consumer of the twitter_cldr replacement calls.
@@ -216,6 +223,17 @@ module Rhoella
   # when no package is installed.
   def self.number_symbols(locale)
     Cldr.number_symbols(locale)
+  end
+
+  # Render a number under a number profile (docs/number-profiles/
+  # SPEC.md — the audited metanorma vocabulary as declarative YAML):
+  # render_number("60007.12345", profile: "iso-80000-1") →
+  # "60 007,123 45". `format:` selects a named format of the profile
+  # ("iso-2533/iso-5"); `lang:` resolves language-keyed symbols. Raises
+  # Rhoella::ProfileError for unknown profiles/formats/languages —
+  # loud, never silently defaulted.
+  def self.render_number(value, profile: "base", format: nil, lang: "en")
+    Profiles.render(value, profile: profile, format: format, lang: lang)
   end
 
 

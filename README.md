@@ -134,6 +134,57 @@ else, never silently wrong.
   message references, bare term references and string literals, per
   the fluent-rs rule
 
+## The number profile system (the audited metanorma vocabulary)
+
+rhoella is more than a Fluent engine: it carries the locale layer for
+normative publishing. `Rhoella.render_number` renders numbers under
+**declarative YAML number profiles** — the metanorma number-formatting
+vocabulary (the de-facto standard) as data, not code:
+
+- **the profile shape** (docs/number-profiles/SPEC.md): a profile is a
+  sealed YAML document over one flat typed vocabulary — `decimal`,
+  `grouping` (per-side `separator`/`size`/`hanging: isolate|fold`),
+  `rounding` (strategy × tie), `precision` (exact / significant /
+  fractional / total), `notation` (basic | e | scientific |
+  engineering, with threshold `flip`), `exponent` (glyph/times/sign),
+  `signs`, `leading_zero`, `radix` (base/case/prefix/postfix) — plus
+  `formats`, the profile's named per-purpose delta-sets. Every field
+  explicit; no engine defaults.
+- **one merge algebra, three axes**: `⊕` is a deep per-node merge with
+  nil-cancellation, applied as (1) inheritance — `inherits:` with
+  pinned parents, composed at load; (2) specialization — `formats`,
+  addressable `(profile, format)`, `extends` composing delta-sets;
+  (3) localization — language-keyed symbol maps resolved by document
+  language. `base` owns the structure keys; the `languages/*.yml`
+  totals own the symbol keys — disjoint, so composition cannot cancel
+  accidentally.
+- **the audited authorities ship as fixtures** and as the seeds of the
+  rhoella-dictionaries package: `iso-80000-1` (comma in every language
+  version, ISO/IEC Directives Part 2 §9.1), `si-brochure` (BIPM 5.4.4,
+  language-keyed decimal, folded hanging digit), `itu` (apostrophe
+  groups), `iso-2533` (the TC 20/SC 6 document family with its named
+  formats — the PROFILE + FORMATS pattern)
+- **the interpreter** (fixed semantics, profile-driven): parse →
+  flip-select on the original value → one-step round/pad (BigDecimal
+  arithmetic; away/even ties) → notation composition → signs →
+  grouping → radix affixes. Loud `ProfileError` on unknown profiles,
+  formats, languages and unknown profile keys — never silently
+  defaulted.
+
+```ruby
+Rhoella.render_number("60007.12345", profile: "iso-80000-1")
+#=> "60 007,123 45"
+Rhoella.render_number("60007.12345", profile: "si-brochure", lang: "fr")
+#=> "60 007,123 45"
+Rhoella.render_number("32232.232", profile: "iso-2533", format: "iso-5")
+#=> "3,2232 +4"
+```
+
+Profile data resolves like the CLDR package: `Rhoella::Profiles.data_path =`,
+the `rhoella-dictionaries` gem, or `ENV["RHOELLA_PROFILES_DATA"]`.
+`vendor/profiles/` is the dev/test fixture (the audited corpus vectors
+and the property sweep live in `spec/number_profile_spec.rb`).
+
 ## Fluent semantics preserved
 
 - a missing variable renders as `{$name}`
