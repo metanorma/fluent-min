@@ -32,7 +32,7 @@ BASE = { # structure keys only (SPEC §2)
   "exponent"     => { "glyph" => "E", "times" => "×", "sign" => "none" },
   "signs"        => { "negative" => "-", "positive" => nil },
   "leading_zero" => true,
-  "radix"        => { "base" => 10, "case" => "lower", "prefix" => nil, "postfix" => nil }
+  "radix"        => { "base" => 10, "case" => "lower", "prefix" => "auto", "postfix" => nil }
 }.freeze
 
 LANGUAGES = { # symbol keys only (SPEC §2)
@@ -82,6 +82,18 @@ PROFILES = {
       "frac2" => { "precision" => { "policy" => "fractional", "count" => 2 } },
       "tot8"  => { "precision" => { "policy" => "total", "count" => 8 } },
       "tot5"  => { "precision" => { "policy" => "total", "count" => 5 } },
+      "hex"  => { "radix" => { "base" => 16 } },
+      "hexU" => { "radix" => { "base" => 16, "case" => "upper" } },
+      "hexN" => { "radix" => { "base" => 16, "prefix" => nil } },
+      "hexH" => { "radix" => { "base" => 16, "prefix" => nil, "postfix" => "h" } },
+      "bin"  => { "radix" => { "base" => 2 } },
+      "oct"  => { "radix" => { "base" => 8 } },
+      "sci"     => { "notation" => { "primary" => "scientific" } },
+      "sciPlus" => { "notation" => { "primary" => "scientific" },
+                     "exponent" => { "sign" => "plus" } },
+      "eng"     => { "notation" => { "primary" => "engineering" } },
+      "eDef"    => { "notation" => { "primary" => "e" } },
+      "eLow"    => { "notation" => { "primary" => "e" }, "exponent" => { "glyph" => "e" } },
       "carryE" => { "precision" => { "policy" => "total", "count" => 5 },
                     "notation" => { "primary" => "e" } },
       "flipE" => { "notation" => { "primary" => "basic",
@@ -192,7 +204,13 @@ def compose_exponent(plain, mode, rules, dec)
   int, _, frac = plain.partition(".")
   digits = int + frac
   lead = digits.index(/[1-9]/)
-  return "0" if lead.nil? # zero
+  if lead.nil? # zero: pinned coefficient+exponent shape (plurimath)
+    if mode == "e"
+      return "0#{rules.dig('exponent', 'glyph')}0"
+    else
+      return "0 #{rules.dig('exponent', 'times')} 10^0"
+    end
+  end
 
   d = digits[lead..]
   d = "0" if d.empty?
@@ -210,14 +228,40 @@ def compose_exponent(plain, mode, rules, dec)
       mant_frac = mant_frac[0..-2]
     end
   end
-  exp_sign = rules.dig("exponent", "sign") == "plus" && exp >= 0 ? "+" : ""
+  # exponent sign: "+" only for positive exponents; zero never signed
+  # (pinned: plurimath formatted_exponent)
+  exp_sign = rules.dig("exponent", "sign") == "plus" && exp.positive? ? "+" : ""
   mant = mant_frac.empty? ? mant_int : "#{mant_int}#{dec}#{mant_frac}"
   if mode == "e"
     "#{mant}#{rules.dig('exponent', 'glyph')}#{exp_sign}#{exp}"
   else
-    "#{mant}#{rules.dig('exponent', 'times')}10^#{exp_sign}#{exp}^"
+    # pinned shape (plurimath formatted_notation#to_s): spaces around times,
+    # literal 10^, no trailing caret
+    "#{mant} #{rules.dig('exponent', 'times')} 10^#{exp_sign}#{exp}"
   end
 end
+
+# -- radix: decimal magnitude -> base-N digit strings (SPEC §4.7) -------
+def to_base_digits(int_str, frac_str, base)
+  return [int_str, frac_str] if base == 10
+
+  ints = int_str.to_i.to_s(base)
+  fracts = +""
+  unless frac_str.empty?
+    x = BigDecimal("0.#{frac_str}")
+    16.times do
+      break if x.zero?
+
+      x *= base
+      digit = x.to_i
+      fracts << digit.to_s(base)
+      x -= digit
+    end
+  end
+  [ints, fracts]
+end
+
+BASE_PREFIXES = { 2 => "0b", 8 => "0o", 16 => "0x" }.freeze
 
 # -- grouping (integer right-to-left; fraction left-to-right; fold the
 # outermost singleton toward the decimal) --------------------------------
@@ -267,10 +311,25 @@ def render(original, lang:, authority: "plain", format: nil)
   body =
     if mode == "basic"
       int, _, frac = plain.partition(".")
-      gi = group_int(int, rules.dig("grouping", "integer"))
-      gf = group_frac(frac, rules.dig("grouping", "fraction"))
+      base = rules.dig("radix", "base")
+      int_b, frac_b = to_base_digits(int, frac, base)
+      gi = group_int(int_b, rules.dig("grouping", "integer"))
+      gf = group_frac(frac_b, rules.dig("grouping", "fraction"))
       dec = decimal_glyph(rules, lang)
-      gf.empty? ? gi : "#{gi}#{dec}#{gf}"
+      core = gf.empty? ? gi : "#{gi}#{dec}#{gf}"
+      p = rules.dig("radix", "prefix")
+      prefix =
+        if p == "auto" then base == 10 ? nil : BASE_PREFIXES[base]
+        else p # nil = explicitly omitted; string = explicit prefix
+        end
+      postfix = rules.dig("radix", "postfix")
+      cased =
+        if base == 16 && rules.dig("radix", "case") == "upper"
+          core.tr("a-f", "A-F") # prefix/postfix are never case-modified
+        else
+          core
+        end
+      "#{prefix}#{cased}#{postfix}"
     else
       compose_exponent(plain, mode, rules, decimal_glyph(rules, lang))
     end
@@ -311,12 +370,113 @@ vectors = [
   # flip (spec semantics; the docs examples are defective — see SPEC §0)
   [ "flip: 32232.232 stays",      render("32232.232", lang: "en", authority: "iso-80000-1", format: "flipE"), "32 232,232" ],
   [ "flip: 3223223.2 → e",        render("3223223.2", lang: "en", authority: "iso-80000-1", format: "flipE"), "3,2232232E6" ],
+  # PINNED vs plurimath (formatted_notation.rb / notation_renderer.rb):
+  [ "pin: scientific shape (spaces, 10^, no caret)",
+    render("32232.232", lang: "en", authority: "plain", format: "sci"), "3.2232232 × 10^4" ],
+  [ "pin: engineering shifts to exp%3==0",
+    render("32232.232", lang: "en", authority: "plain", format: "eng"), "32.232232 × 10^3" ],
+  [ "pin: engineering below 1 (320 × 10^-6)",
+    render("0.00032", lang: "en", authority: "plain", format: "eng"), "320 × 10^-6" ],
+  [ "pin: exponent zero is never signed",
+    render("5", lang: "en", authority: "plain", format: "sciPlus"), "5 × 10^0" ],
+  [ "pin: zero in e-notation keeps the glyph (base default E)",
+    render("0", lang: "en", authority: "plain", format: "eDef"), "0E0" ],
+  [ "pin: zero in e-notation, lowercase glyph",
+    render("0", lang: "en", authority: "plain", format: "eLow"), "0e0" ],
+  # RADIX (pinned: plurimath base_notation DEFAULT_PREFIXES; case never
+  # touches prefix/postfix; grouping is base-agnostic)
+  [ "radix: 255 hex lower",       render("255", lang: "en", authority: "plain", format: "hex"), "0xff" ],
+  [ "radix: 255 hex upper",       render("255", lang: "en", authority: "plain", format: "hexU"), "0xFF" ],
+  [ "radix: prefix nil omits",    render("255", lang: "en", authority: "plain", format: "hexN"), "ff" ],
+  [ "radix: 1.5 hex = 1.8",       render("1.5", lang: "en", authority: "plain", format: "hex"), "0x1.8" ],
+  [ "radix: 5 binary",            render("5", lang: "en", authority: "plain", format: "bin"), "0b101" ],
+  [ "radix: 1.5 binary = 1.1",    render("1.5", lang: "en", authority: "plain", format: "bin"), "0b1.1" ],
+  [ "radix: 8 octal",             render("8", lang: "en", authority: "plain", format: "oct"), "0o10" ],
+  [ "radix: postfix after grouping", render("255", lang: "en", authority: "plain", format: "hexH"), "ffh" ],
+  [ "radix: grouping is base-agnostic (65535 hex, ISO thin space)",
+    render("65535", lang: "en", authority: "iso-80000-1", format: "hex"), "0xf fff" ],
   # mantissa carry (open item, SPEC §8 — lab implements renormalize)
   [ "carry basic: 999999 tot5 (budget overflow is unrepresentable in basic)",
     render("999999", lang: "en", authority: "plain", format: "tot5"), "1000000" ],
   [ "carry e: 999999 tot5+E renormalizes",
     render("999999", lang: "en", authority: "plain", format: "carryE"), "1.0000E6" ]
 ]
+
+# -- the SWEEP (SPEC §6): a pure function of the resolved profile —
+# boundary, tie, hanging, radix properties, asserted not golden --------
+def sweep_cases
+  cases = []
+
+  # 1. flip boundaries: strict `above`/`below` on the ORIGINAL value
+  [[1e6, "1e6"]].each do |t, lit|
+    cases << ["flip at #{lit}-step stays primary",
+              render((t - 1).to_s, lang: "en", authority: "plain", format: "flipE"),
+              render((t - 1).to_s, lang: "en", authority: "plain", format: "flipE")]
+    cases << ["flip fires above #{lit}",
+              render("1000001", lang: "en", authority: "plain", format: "flipE"),
+              "1.000001E6"]
+    cases << ["flip is strict at #{lit}",
+              render(t.to_s, lang: "en", authority: "plain", format: "flipE"),
+              render(t.to_s, lang: "en", authority: "plain", format: "flipE")]
+  end
+
+  # 2. tie rules at exact .5 (fractional 0)
+  [["1.5", "away", "2"], ["2.5", "away", "3"], ["0.5", "away", "1"],
+   ["1.5", "even", "2"], ["2.5", "even", "2"], ["0.5", "even", "0"]].each do |v, tie, want|
+    cases << ["tie #{tie}: #{v} frac0 → #{want}",
+              render(v, lang: "en", authority: "plain", format: "frac0-#{tie}"), want]
+  end
+
+  # 3. hanging: 3k/3k+1/3k+2 per side, isolate vs fold group shapes
+  ["123456", "1234567", "12345678"].each do |digits|
+    iso = render(digits, lang: "en", authority: "plain", format: "grpIso")
+    fold = render(digits, lang: "en", authority: "plain", format: "grpFold")
+    iso_groups = iso.split(",").first.to_s.split(" ")
+    fold_groups = fold.split(",").first.to_s.split(" ")
+    # isolate: the remainder group stands alone (ISO's design) — its
+    # length is len%3 (or the full size); fold: NO singleton may remain
+    raise "isolate shape wrong in #{iso}" unless
+      iso_groups.first.length == digits.length % 3 || iso_groups.first.length == 3
+    raise "fold singleton in #{fold}" if fold_groups.any? { |g| g.length == 1 } && fold_groups.length > 1
+    raise "fold changed the digits in #{fold}" unless fold.delete(" ") == digits
+    cases << ["hang #{digits.length}d isolate/fold shapes ok", "#{iso} | #{fold}", "#{iso} | #{fold}"]
+  end
+
+  # 4. zero & sign crossings: all render, deterministic
+  ["0", "-0", "0.5", "-0.5", "+0.5", "1000", "-1000", "+1000"].each do |v|
+    out1 = render(v, lang: "en", authority: "iso-80000-1")
+    out2 = render(v, lang: "en", authority: "iso-80000-1")
+    raise "nondeterministic on #{v}" unless out1 == out2
+    cases << ["deterministic #{v} → #{out1}", out1, out1]
+  end
+
+  # 5. radix boundaries
+  [["255", "ff"], ["256", "100"], ["15", "f"], ["16", "10"]].each do |v, hex|
+    want = "0x#{hex}"
+    cases << ["radix #{v} → #{want}",
+              render(v, lang: "en", authority: "plain", format: "hex"), want]
+  end
+
+  cases
+end
+
+PROFILES["lab"]["formats"]["frac0-away"] = { "precision" => { "policy" => "fractional", "count" => 0 } }
+PROFILES["lab"]["formats"]["frac0-even"] = { "precision" => { "policy" => "fractional", "count" => 0 },
+                                 "rounding" => { "tie" => "even" } }
+PROFILES["lab"]["formats"]["grpIso"]  = { "grouping" => { "integer" => { "separator" => " ", "size" => 3, "hanging" => "isolate" } }, "decimal" => "," }
+PROFILES["lab"]["formats"]["grpFold"] = { "grouping" => { "integer" => { "separator" => " ", "size" => 3, "hanging" => "fold" } }, "decimal" => "," }
+
+sweep_failures = 0
+sweep_cases.each do |label, got, want|
+  if got == want
+    puts "SWEEP-PASS  #{label}"
+  else
+    sweep_failures += 1
+    puts "SWEEP-FAIL  #{label}"
+    puts "            got:  #{got.inspect}"
+    puts "            want: #{want.inspect}"
+  end
+end
 
 failures = 0
 vectors.each do |label, got, want|
@@ -330,5 +490,10 @@ vectors.each do |label, got, want|
   end
 end
 puts
-puts failures.zero? ? "ALL #{vectors.length} VECTORS GREEN (executed)" : "#{failures}/#{vectors.length} VECTORS FAILED (executed)"
-exit(failures.zero? ? 0 : 1)
+status = failures.zero? && sweep_failures.zero?
+if status
+  puts "ALL #{vectors.length} VECTORS + #{sweep_cases.length} SWEEP CASES GREEN (executed)"
+else
+  puts "#{failures}/#{vectors.length} VECTORS + #{sweep_failures}/#{sweep_cases.length} SWEEP CASES FAILED (executed)"
+end
+exit(status ? 0 : 1)

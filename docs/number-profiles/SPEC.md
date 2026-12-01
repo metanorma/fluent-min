@@ -108,7 +108,27 @@ language, impossible states (none by construction).
 profile schema (field vocabulary) / engine semantics (interpreter behavior) /
 package release (data + seals). No compat flags; cutover = the parity gate.
 
-## 8. Open items (decided by corpus parity, not by this spec)
+## 8. Pinned by execution against plurimath (2026-12-01, lab 25→34 vectors)
 
-mantissa carry shape; zero padding shape; e vs scientific rendering split;
-Rule A adoption for ISO.
+- **e vs scientific resolved**: `e` = coefficient + glyph + exponent;
+  scientific AND engineering = coefficient + " " + times + " 10^exp"
+  (literal caret, no trailing caret — the docs' ^...^ is AsciiDoc
+  superscript). They differ only in exponent/mantissa computation.
+- **Exponent zero is never signed** (even with `exponent_sign=plus`).
+- **Zero shapes**: e → "0E0" (glyph default "E", metanorma's documented
+  default; plurimath's own default "e" applies only when metanorma does
+  not supply one); scientific/engineering → "0 × 10^0".
+- **Mantissa carry renormalizes under exponent notation** (999999 total 5
+  → 1.0000E6); in basic notation the budget is unenforceable across a
+  carry — the rounded value renders whole ("1000000"), documented, not
+  hidden.
+- **Mantissa decimals localize** (the decimal glyph applies to
+  exponent-notation coefficients).
+- **Radix**: prefix "auto" (default 0b/0o/0x for base ≠ 10); explicit nil
+  omits; a string overrides; case NEVER touches prefix/postfix;
+  grouping is base-agnostic (counts from the decimal sign in the
+  rendered digits).
+
+**Remaining open (corpus parity arbitrates):** Rule A adoption for ISO;
+large_notation flip semantics vs the defective docs examples (normative
+source: isodoc code).
