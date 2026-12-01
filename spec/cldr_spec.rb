@@ -11,7 +11,7 @@ RSpec.describe Rhoella::Cldr do
   it "reports the pinned release and the baked locale set" do
     expect(described_class.release).to eq("49.0.0")
     expect(described_class.locales).to include("en", "ja", "zh", "zh-Hant")
-    expect(described_class.locales.length).to eq(38)
+    expect(described_class.locales.length).to eq(96)
   end
 
   it "verifies every artifact against the manifest seal" do
