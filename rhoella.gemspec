@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "reference/ruby/rhoella"
+require_relative "reference/ruby/rhoella/version"
 
 Gem::Specification.new do |spec|
   spec.name = "rhoella"
-  spec.version = "0.1.6"
+  spec.version = Rhoella::VERSION
   spec.authors = ["Metanorma"]
   spec.email = ["open.source@ribose.com"]
   spec.summary = "Rhoella: a minimal Fluent (FTL) engine for Metanorma"
