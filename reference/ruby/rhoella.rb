@@ -175,6 +175,12 @@ module Rhoella
   # rhoella-dictionaries gem, or ENV["RHOELLA_PROFILES_DATA"]).
   autoload :Profiles, "rhoella/number_profile"
 
+  # The UTS#10 collation comparator (rhoella#27) over the sealed root
+  # table: Rhoella::Collation.compare / sort_key — data resolves via
+  # the rhoella-cldr gem's sealed package (explicit path, gem, or
+  # ENV["RHOELLA_COLLATION_DATA"]).
+  autoload :Collation, "rhoella/collation"
+
   # ---------------------------------------------------------------------------
   # The CLDR engine API (Kaleidl-style module functions): the audited
   # surface every consumer of the twitter_cldr replacement calls.
