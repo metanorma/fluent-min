@@ -128,3 +128,26 @@ RSpec.describe Rhoella::Profiles do
     end
   end
 end
+
+describe "the inline format delta (plurimath#652 — the runtime-caller seam)" do
+  it "does exactly what the equivalent named format does" do
+    expect(Rhoella.render_number("60007.12345", profile: "iso-80000-1", delta: { "grouping" => nil }))
+      .to eq("60007,12345")
+    expect(Rhoella.render_number("60007.12345", profile: "plain",
+                  delta: { "decimal" => ",",
+                           "grouping" => { "integer" => { "separator" => " ", "size" => 3 } } }))
+      .to eq("60 007,12345")
+    expect(Rhoella.render_number("9.80616", profile: "plain",
+                  delta: { "precision" => { "policy" => "fractional", "count" => 2 } }))
+      .to eq("9.81")
+  end
+
+  it "leaves the plain render untouched when no delta is given" do
+    expect(Rhoella.render_number("60007.12345", profile: "iso-80000-1")).to eq("60 007,123 45")
+  end
+
+  it "raises ProfileError for a non-mapping delta" do
+    expect { Rhoella.render_number("1", profile: "plain", delta: "not a mapping") }
+      .to raise_error(Rhoella::ProfileError)
+  end
+end

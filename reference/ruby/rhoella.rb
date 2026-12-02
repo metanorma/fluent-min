@@ -238,8 +238,11 @@ module Rhoella
   # ("iso-2533/iso-5"); `lang:` resolves language-keyed symbols. Raises
   # Rhoella::ProfileError for unknown profiles/formats/languages —
   # loud, never silently defaulted.
-  def self.render_number(value, profile: "base", format: nil, lang: "en")
-    Profiles.render(value, profile: profile, format: format, lang: lang)
+  # `delta:` merges an inline format delta (a Hash, SPEC §2 algebra)
+  # over the resolved chain — the runtime-caller seam (plurimath#652):
+  # option hashes become deltas, never temp profiles.
+  def self.render_number(value, profile: "base", format: nil, lang: "en", delta: nil)
+    Profiles.render(value, profile: profile, format: format, lang: lang, delta: delta)
   end
 
 

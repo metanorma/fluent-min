@@ -9,4 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 magnus = "0.9"
-rhoella = "0.2.0"
+rhoella = { path = "../../../rhoella-rs" }

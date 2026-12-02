@@ -69,21 +69,31 @@ module Rhoella
       # Chain (SPEC §2): base ⊕ language ⊕ authority ⊕ format. Raises
       # ProfileError for unknown profiles/formats/languages and for
       # totality violations.
-      def resolve(profile: "base", format: nil, lang: "en")
+      def resolve(profile: "base", format: nil, lang: "en", delta: nil)
         resolved = merge(merge(base_rules, language_rules(lang)),
                          authority_rules(profile))
         resolved = merge(resolved, format_rules(profile, format)) if format
+        # the runtime-caller seam (plurimath#652): an inline format delta
+        # merged LAST, under the same algebra as every other operand —
+        # an inline delta can never do more than a named format could
+        if delta
+          raise ProfileError, "the inline format delta must be a mapping" unless delta.is_a?(Hash)
+
+          resolved = merge(resolved, delta)
+        end
         totalize!(resolved, lang)
         deep_freeze(resolved)
       end
 
       # The interpreter (SPEC §4): parse → flip-select (original value)
       # → round/pad → compose → signs → grouping → affixes.
-      def render(value_text, profile: "base", format: nil, lang: "en")
+      def render(value_text, profile: "base", format: nil, lang: "en", delta: nil)
         if native?
           begin
-            return @native.render_number(value_text.to_s, profile.to_s,
-                                         format, lang)
+            return delta ?
+              @native.render_number_delta(value_text.to_s, profile.to_s, format, lang,
+                                          delta.to_yaml) :
+              @native.render_number(value_text.to_s, profile.to_s, format, lang)
           rescue RuntimeError => e
             # the magnus seam raises RuntimeError with the core's
             # "ProfileError: …" message — re-type it for the callers
@@ -94,7 +104,7 @@ module Rhoella
           end
         end
 
-        rules = resolve(profile: profile, format: format, lang: lang)
+        rules = resolve(profile: profile, format: format, lang: lang, delta: delta)
         original = value_text.to_s.strip
         value = BigDecimal(original)
         mag = value.abs
