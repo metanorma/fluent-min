@@ -93,6 +93,32 @@ module Rhoella
         table[resolve(locale, table.keys)]
       end
 
+      # The number config for a locale (rhoella#35 — the one number
+      # surface the engine keeps; numbers render in plurimath): the
+      # record above with the decimal pattern under "patterns" and the
+      # grouping sizes read off it — primary is the rightmost group,
+      # secondary the one before it when it is a fixed size
+      # ("#,##,##0.###" → 3 / 2; "#,##0.###" → 3 / nil) — and
+      # minimumGroupingDigits as an Integer. nil for locales the
+      # package lacks.
+      def number_format(locale)
+        record = number_symbols(locale)
+        return unless record
+
+        pattern = record["decimal_pattern"]
+        record.reject { |key, _| key == "decimal_pattern" }.merge(
+          "minimum_grouping_digits" => record["minimum_grouping_digits"].to_i,
+          "patterns" => { "decimal" => pattern },
+          "grouping" => grouping_sizes(pattern),
+        )
+      end
+
+      private def grouping_sizes(pattern)
+        runs = pattern.to_s.split(".").first.to_s.split(",").map { |run| run.count("#0") }
+        secondary = runs.length > 1 && runs[-2] > 1 ? runs[-2] : nil
+        { "primary" => runs.last, "secondary" => secondary }
+      end
+
       # Join already-localized items with the locale's listPattern
       # (start/middle/end/"2" composition). Locales or types the package
       # lacks fall back to the bare ", " join — the same fallback law as

@@ -160,6 +160,43 @@ RSpec.describe Rhoella::Cldr do
     end
   end
 
+  describe "number_format (rhoella#35)" do
+    it "serves the config with the grouping read off the pattern" do
+      expect(Rhoella.number_format("en")).to eq(
+        "cldr_release" => "49.0.0",
+        "locale" => "en",
+        "default_numbering_system" => "latn",
+        "symbols" => {
+          "decimal" => ".", "group" => ",", "plusSign" => "+",
+          "minusSign" => "-", "percentSign" => "%",
+        },
+        "minimum_grouping_digits" => 1,
+        "patterns" => { "decimal" => "#,##0.###" },
+        "grouping" => { "primary" => 3, "secondary" => nil },
+      )
+    end
+
+    it "reads the secondary size off the Indian grouping pattern" do
+      expect(Rhoella.number_format("hi")["grouping"]).to eq("primary" => 3, "secondary" => 2)
+      expect(Rhoella.number_format("en-IN")["grouping"]).to eq("primary" => 3, "secondary" => 2)
+    end
+
+    it "normalizes minimumGroupingDigits to an Integer" do
+      expect(Rhoella.number_format("es")["minimum_grouping_digits"]).to eq(2)
+      expect(Rhoella.number_format("es")["grouping"]).to eq("primary" => 3, "secondary" => nil)
+    end
+
+    it "keeps every record key but the pattern, which moves under patterns" do
+      expect(Rhoella.number_format("de").keys.sort)
+        .to eq((Rhoella.number_symbols("de").keys - ["decimal_pattern"] + ["grouping", "patterns"]).sort)
+      expect(Rhoella.number_format("en-US")["grouping"]).to eq(Rhoella.number_format("en")["grouping"])
+    end
+
+    it "returns nil for locales the package does not carry" do
+      expect(Rhoella.number_format("xx")).to be_nil
+    end
+  end
+
   describe "the registered functions" do
     it "ships SPELLOUT, ORDINAL and LIST in the default registry" do
       expect(Rhoella::Functions::DEFAULT.keys).to contain_exactly(

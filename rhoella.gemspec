@@ -7,15 +7,13 @@ Gem::Specification.new do |spec|
   spec.version = Rhoella::VERSION
   spec.authors = ["Metanorma"]
   spec.email = ["open.source@ribose.com"]
-  spec.summary = "Rhoella: the localization engine for normative publishing (Fluent + sealed locale data + number profiles)"
+  spec.summary = "Rhoella: the localization engine for normative publishing (Fluent + sealed locale data + the CLDR number config)"
   spec.description = "Rhoella — from the Greek rhoia, the flow — the localization engine for normative publishing: " \
     "a Fluent (FTL) engine (messages, placeables, a function registry, isolation, bounded resolution) plus the " \
     "sealed locale layer for standards rendering — CLDR spellout/ordinals/calendar symbols/list patterns/plural " \
-    "categories via the optional rhoella-cldr gem, and the number profile system: the audited Metanorma number " \
-    "formatting vocabulary (ISO/IEC Directives, SI Brochure, ITU) as declarative YAML profiles rendered by ONE " \
-    "Rust core, bound natively for every runtime (rhoella#31) with byte-identity across languages as publication " \
-    "integrity. Ships CODE only: data is the OPTIONAL rhoella-cldr / rhoella-dictionaries gems, resolved by " \
-    "explicit path, installed gem, or environment."
+    "categories via the optional rhoella-cldr gem, and the CLDR number config (Rhoella.number_format: symbols, " \
+    "patterns, grouping sizes, minimumGroupingDigits) handed to the number renderer, plurimath. Ships CODE only: " \
+    "data is the OPTIONAL rhoella-cldr gem, resolved by explicit path, installed gem, or environment."
   spec.homepage = "https://github.com/rhoella/rhoella"
   spec.license = "BSD-2-Clause"
 

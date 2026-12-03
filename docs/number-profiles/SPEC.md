@@ -1,5 +1,13 @@
 # The rhoella number profile system — SPEC (design record, v15)
 
+> **DEPRECATED (rhoella#36, owner ruling 2026-12-03).** Number rendering is
+> plurimath's algorithm and the publication conventions below are plurimath
+> data (plurimath#657); rhoella keeps only the CLDR number config
+> (`Rhoella.number_format`, rhoella#35). The renderer this spec describes is
+> deprecated and removed in a later release, together with the
+> `rhoella-dictionaries` package. This document stays for the deprecation
+> cycle only.
+
 Status: design frozen at fifteen passes of record; implementation begins with the
 executable lab (`tools/number_profile_lab.rb`). Normative source order: this spec,
 then isodoc/plurimath CODE, then corpus vectors. The metanorma.org pages are

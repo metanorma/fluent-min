@@ -151,3 +151,29 @@ describe "the inline format delta (plurimath#652 — the runtime-caller seam)" d
       .to raise_error(Rhoella::ProfileError)
   end
 end
+
+# rhoella#36: number rendering lives in plurimath; the engine keeps the
+# CLDR number config (Rhoella.number_format). Every entry point of the
+# profile renderer warns — never a silent retirement.
+RSpec.describe "the number-profile renderer deprecation (rhoella#36)" do
+  before :all do
+    Rhoella::Profiles.data_path = File.expand_path("../vendor/profiles", __dir__)
+  end
+
+  it "warns on render_number, naming the replacement" do
+    expect { Rhoella.render_number("1", profile: "plain") }
+      .to output(/Rhoella\.render_number .*deprecated.*Rhoella\.number_format/m).to_stderr
+  end
+
+  it "warns exactly once per call (render does not re-warn through resolve)" do
+    expect { Rhoella.render_number("1", profile: "plain") }
+      .to output(/\Arhoella: Rhoella\.render_number[^\n]*\n\z/).to_stderr
+  end
+
+  it "warns on Profiles.resolve and Profiles.data_path=" do
+    expect { Rhoella::Profiles.resolve(profile: "plain") }
+      .to output(/Profiles\.resolve is deprecated/).to_stderr
+    expect { Rhoella::Profiles.data_path = File.expand_path("../vendor/profiles", __dir__) }
+      .to output(/Profiles\.data_path= is deprecated/).to_stderr
+  end
+end

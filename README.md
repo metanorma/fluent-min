@@ -134,56 +134,45 @@ else, never silently wrong.
   message references, bare term references and string literals, per
   the fluent-rs rule
 
-## The number profile system (the audited metanorma vocabulary)
+## The number config (the one number surface the engine keeps)
 
-rhoella is more than a Fluent engine: it carries the locale layer for
-normative publishing. `Rhoella.render_number` renders numbers under
-**declarative YAML number profiles** — the metanorma number-formatting
-vocabulary (the de-facto standard) as data, not code:
-
-- **the profile shape** (docs/number-profiles/SPEC.md): a profile is a
-  sealed YAML document over one flat typed vocabulary — `decimal`,
-  `grouping` (per-side `separator`/`size`/`hanging: isolate|fold`),
-  `rounding` (strategy × tie), `precision` (exact / significant /
-  fractional / total), `notation` (basic | e | scientific |
-  engineering, with threshold `flip`), `exponent` (glyph/times/sign),
-  `signs`, `leading_zero`, `radix` (base/case/prefix/postfix) — plus
-  `formats`, the profile's named per-purpose delta-sets. Every field
-  explicit; no engine defaults.
-- **one merge algebra, three axes**: `⊕` is a deep per-node merge with
-  nil-cancellation, applied as (1) inheritance — `inherits:` with
-  pinned parents, composed at load; (2) specialization — `formats`,
-  addressable `(profile, format)`, `extends` composing delta-sets;
-  (3) localization — language-keyed symbol maps resolved by document
-  language. `base` owns the structure keys; the `languages/*.yml`
-  totals own the symbol keys — disjoint, so composition cannot cancel
-  accidentally.
-- **the audited authorities ship as fixtures** and as the seeds of the
-  rhoella-dictionaries package: `iso-80000-1` (comma in every language
-  version, ISO/IEC Directives Part 2 §9.1), `si-brochure` (BIPM 5.4.4,
-  language-keyed decimal, folded hanging digit), `itu` (apostrophe
-  groups), `iso-2533` (the TC 20/SC 6 document family with its named
-  formats — the PROFILE + FORMATS pattern)
-- **the interpreter** (fixed semantics, profile-driven): parse →
-  flip-select on the original value → one-step round/pad (BigDecimal
-  arithmetic; away/even ties) → notation composition → signs →
-  grouping → radix affixes. Loud `ProfileError` on unknown profiles,
-  formats, languages and unknown profile keys — never silently
-  defaulted.
+Numbers **render in plurimath** — the STEM algorithm (radix conversion,
+hex capitalization, padding, digit budgets, notation coefficients) is
+plurimath's, and so are the publication conventions (ISO 80000-1, ITU,
+SI Brochure) as plurimath data. rhoella owns the **l10n number config**:
+what CLDR says about a locale, handed to the renderer.
 
 ```ruby
-Rhoella.render_number("60007.12345", profile: "iso-80000-1")
-#=> "60 007,123 45"
-Rhoella.render_number("60007.12345", profile: "si-brochure", lang: "fr")
-#=> "60 007,123 45"
-Rhoella.render_number("32232.232", profile: "iso-2533", format: "iso-5")
-#=> "3,2232 +4"
+Rhoella.number_format("hi")
+#=> { "cldr_release" => "49.0.0", "locale" => "hi",
+#     "default_numbering_system" => "latn",
+#     "symbols" => { "decimal" => ".", "group" => ",", "plusSign" => "+",
+#                    "minusSign" => "-", "percentSign" => "%" },
+#     "minimum_grouping_digits" => 1,
+#     "patterns" => { "decimal" => "#,##,##0.###" },
+#     "grouping" => { "primary" => 3, "secondary" => 2 } }
+
+Rhoella.number_symbols("de")
+#=> the raw sealed record: the symbols, "minimum_grouping_digits" ("1"),
+#    "decimal_pattern" ("#,##0.###") — unchanged (rhoella#25)
 ```
 
-Profile data resolves like the CLDR package: `Rhoella::Profiles.data_path =`,
-the `rhoella-dictionaries` gem, or `ENV["RHOELLA_PROFILES_DATA"]`.
-`vendor/profiles/` is the dev/test fixture (the audited corpus vectors
-and the property sweep live in `spec/number_profile_spec.rb`).
+`grouping` is read off the decimal pattern — `primary` is the rightmost
+group, `secondary` the fixed size before it (`hi`/`en-IN` 3 / 2; `null`
+everywhere else) — and `minimum_grouping_digits` is the CLDR rule that
+keeps four-digit numbers ungrouped in `es`/`it`/`pl`/… (2). Locales the
+package lacks resolve to `nil` through the subtag ladder, like every
+other locale function; the data is the optional `rhoella-cldr` gem.
+
+### Deprecated: the number-profile renderer (rhoella#36)
+
+`Rhoella.render_number`, `Rhoella::Profiles` (`resolve`, `data_path=`,
+`data_dir`) and the napi/Python equivalents are **deprecated and removed
+in a later release**: they implement a second number renderer that has no
+customer — the publication conventions they carried live in plurimath
+now (plurimath#657) and the `rhoella-dictionaries` package is deprecated.
+Every entry point warns; docs/number-profiles/SPEC.md stays for the
+deprecation cycle only.
 
 ## Fluent semantics preserved
 

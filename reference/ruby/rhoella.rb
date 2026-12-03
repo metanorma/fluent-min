@@ -231,6 +231,20 @@ module Rhoella
     Cldr.number_symbols(locale)
   end
 
+  # The number config for a locale (rhoella#35): the symbol record
+  # plus "patterns" (the decimal pattern) and "grouping" (primary /
+  # secondary sizes read off it) with minimumGroupingDigits as an
+  # Integer — the l10n config the number renderer (plurimath)
+  # consumes. nil for locales the package lacks; CldrError when no
+  # package is installed.
+  def self.number_format(locale)
+    Cldr.number_format(locale)
+  end
+
+  # DEPRECATED (rhoella#36 — removal in a later release): number
+  # rendering lives in plurimath; the engine keeps the CLDR number
+  # config (Rhoella.number_format). Kept for one release cycle.
+  #
   # Render a number under a number profile (docs/number-profiles/
   # SPEC.md — the audited metanorma vocabulary as declarative YAML):
   # render_number("60007.12345", profile: "iso-80000-1") →

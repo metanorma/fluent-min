@@ -38,11 +38,17 @@ module Rhoella
     TIE_MODES = { "away" => BigDecimal::ROUND_HALF_UP,
                   "even" => BigDecimal::ROUND_HALF_EVEN }.freeze
 
+    # rhoella#36: number rendering lives in plurimath — the engine keeps
+    # the CLDR number config (Rhoella.number_format). This module and
+    # Rhoella.render_number are deprecated and removed in a later release.
+    DEPRECATION_NOTICE = "rhoella: %s is deprecated (rhoella#36) — numbers " \
+      "render in plurimath; rhoella keeps the CLDR number config " \
+      "(Rhoella.number_format). It will be removed in a later release.".freeze
+
     class << self
       # The native core seam (rhoella#31): when the magnus extension is
       # built and required, render_number routes to the Rust engine —
-      # byte-identity by construction. The pure implementation stays
-      # until the binding passes the full suite (the migration law).
+      # byte-identity by construction.
       def native!
         require "rhoella_native_ext"
         @native = RhoellaNative::Profiles
@@ -54,6 +60,7 @@ module Rhoella
       end
 
       def data_path=(path)
+        warn DEPRECATION_NOTICE % "Rhoella::Profiles.data_path="
         @data_path = path
         reset!
         @native&.set_profiles_data_dir(File.expand_path(path))
@@ -65,11 +72,17 @@ module Rhoella
         nil
       end
 
-      # The resolved rules for a profile/format/language combination.
+      # Deprecated (rhoella#36): the resolved rules for a profile/format/
+      # language combination.
+      def resolve(profile: "base", format: nil, lang: "en", delta: nil)
+        warn DEPRECATION_NOTICE % "Rhoella::Profiles.resolve"
+        resolve_rules(profile: profile, format: format, lang: lang, delta: delta)
+      end
+
       # Chain (SPEC §2): base ⊕ language ⊕ authority ⊕ format. Raises
       # ProfileError for unknown profiles/formats/languages and for
       # totality violations.
-      def resolve(profile: "base", format: nil, lang: "en", delta: nil)
+      private def resolve_rules(profile: "base", format: nil, lang: "en", delta: nil)
         resolved = merge(merge(base_rules, language_rules(lang)),
                          authority_rules(profile))
         resolved = merge(resolved, format_rules(profile, format)) if format
@@ -87,7 +100,9 @@ module Rhoella
 
       # The interpreter (SPEC §4): parse → flip-select (original value)
       # → round/pad → compose → signs → grouping → affixes.
+      # Deprecated (rhoella#36).
       def render(value_text, profile: "base", format: nil, lang: "en", delta: nil)
+        warn DEPRECATION_NOTICE % "Rhoella.render_number / Rhoella::Profiles.render"
         if native?
           begin
             return delta ?
@@ -104,7 +119,7 @@ module Rhoella
           end
         end
 
-        rules = resolve(profile: profile, format: format, lang: lang, delta: delta)
+        rules = resolve_rules(profile: profile, format: format, lang: lang, delta: delta)
         original = value_text.to_s.strip
         value = BigDecimal(original)
         mag = value.abs
