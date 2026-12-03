@@ -854,6 +854,14 @@
     "number-symbols.json": {
       "sha256": "0ea4686a475b156813e239ac03d69ce3163762a21d8b547c08467d3576c332be",
       "bytes": 22050
+    },
+    "collation/root.json": {
+      "sha256": "87f3e396cff679cd1a4deb404400731a6f9e8d67cf1c2eae0310cf538c97f269",
+      "bytes": 6190545
+    },
+    "collation/manifest.json": {
+      "sha256": "b4fc6a33f0eb4925029b95347caab581fbcb3656d48f8fd6ead63772bb1b4efc",
+      "bytes": 212
     }
   }
 }
