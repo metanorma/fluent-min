@@ -164,15 +164,15 @@ keeps four-digit numbers ungrouped in `es`/`it`/`pl`/… (2). Locales the
 package lacks resolve to `nil` through the subtag ladder, like every
 other locale function; the data is the optional `rhoella-cldr` gem.
 
-### Deprecated: the number-profile renderer (rhoella#36)
+### Removed in 0.3.0: the number-profile renderer (rhoella#36)
 
-`Rhoella.render_number`, `Rhoella::Profiles` (`resolve`, `data_path=`,
-`data_dir`) and the napi/Python equivalents are **deprecated and removed
-in a later release**: they implement a second number renderer that has no
-customer — the publication conventions they carried live in plurimath
-now (plurimath#657) and the `rhoella-dictionaries` package is deprecated.
-Every entry point warns; docs/number-profiles/SPEC.md stays for the
-deprecation cycle only.
+The number-profile renderer (`Rhoella.render_number`,
+`Rhoella::Profiles`, and the napi/PyO3 equivalents) is **removed**.
+Numbers render in
+[plurimath](https://rubygems.org/gems/plurimath) — the STEM algorithm
+and the publication conventions (ISO 80000-1, ISO 2533, ITU, SI
+Brochure) live there now — and rhoella keeps only the CLDR number
+config above. The `rhoella-dictionaries` package is deprecated.
 
 ## Fluent semantics preserved
 
