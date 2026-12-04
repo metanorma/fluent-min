@@ -15,7 +15,7 @@ jobs:
       # testsuite-diff-gate pattern). Pinned to the units-bake commit
       # until rhoella-cldr 0.2.5 is tagged (the release is gated on the
       # plurimath#664 vocabulary sign-off); then back to v0.2.5.
-      CLDR_PACKAGE_REF: "54327cf"
+      CLDR_PACKAGE_REF: "54327cf7c46e9a6567ca3275633c952329d62174"
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
