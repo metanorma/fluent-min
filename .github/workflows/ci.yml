@@ -13,7 +13,7 @@ jobs:
       # rhoella/rhoella-cldr tag whose sealed artifacts the monorepo's
       # vendor/cldr/ copy is byte-identical to (rhoella-ts's
       # testsuite-diff-gate pattern).
-      CLDR_PACKAGE_REF: "v0.2.2"
+      CLDR_PACKAGE_REF: "v0.2.3"
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
