@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "tmpdir"
 require "rhoella"
 
@@ -88,5 +89,33 @@ RSpec.describe "the Rhoella::Cldr loader seam" do
     expect { Rhoella.spellout(1, locale: "en") }.to raise_error(
       Rhoella::CldrError, %r{carries no manifest\.json — not a sealed package}
     )
+  end
+
+  it "fails loudly when a sealed artifact is tampered with" do
+    Dir.mktmpdir("rhoella-tampered") do |dir|
+      FileUtils.cp(File.join(FIXTURE, "manifest.json"), File.join(dir, "manifest.json"))
+      File.write(File.join(dir, "number-symbols.json"), "{}\n")
+      Rhoella::Cldr.data_path = dir
+      expect { Rhoella.number_symbols("en") }.to raise_error(
+        Rhoella::CldrError, /checksum mismatch for "number-symbols\.json"/
+      )
+    end
+  end
+
+  it "serves the first locale call in a fresh process under 100 ms with seal intact" do
+    require "rbconfig"
+    lib_dir = File.expand_path("../reference/ruby", __dir__)
+    script = <<~RUBY
+      require "rhoella"
+      Rhoella::Cldr.data_path = ARGV[0]
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      rec = Rhoella.number_symbols("en")
+      elapsed_ms = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0
+      abort("missing en symbols") unless rec && rec.dig("symbols", "decimal") == "."
+      puts format("%.2f", elapsed_ms)
+    RUBY
+    out = IO.popen([RbConfig.ruby, "-I", lib_dir, "-e", script, FIXTURE], &:read)
+    expect($?.exitstatus).to eq(0)
+    expect(out.strip.to_f).to be < 100.0
   end
 end
