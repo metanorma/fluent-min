@@ -168,13 +168,6 @@ module Rhoella
   # against the bundle locale.
   autoload :PluralRules, "rhoella/plural_rules"
 
-  # The number profile interpreter (docs/number-profiles/SPEC.md): the
-  # audited metanorma number-formatting vocabulary as declarative YAML
-  # profiles — Rhoella.render_number is the audited surface; profile
-  # data resolves like the CLDR package (explicit path, the
-  # rhoella-dictionaries gem, or ENV["RHOELLA_PROFILES_DATA"]).
-  autoload :Profiles, "rhoella/number_profile"
-
   # The UTS#10 collation comparator (rhoella#27) over the sealed root
   # table: Rhoella::Collation.compare / sort_key — data resolves via
   # the rhoella-cldr gem's sealed package (explicit path, gem, or
@@ -249,23 +242,6 @@ module Rhoella
     Cldr.number_format(locale)
   end
 
-  # DEPRECATED (rhoella#36 — removal in a later release): number
-  # rendering lives in plurimath; the engine keeps the CLDR number
-  # config (Rhoella.number_format). Kept for one release cycle.
-  #
-  # Render a number under a number profile (docs/number-profiles/
-  # SPEC.md — the audited metanorma vocabulary as declarative YAML):
-  # render_number("60007.12345", profile: "iso-80000-1") →
-  # "60 007,123 45". `format:` selects a named format of the profile
-  # ("iso-2533/iso-5"); `lang:` resolves language-keyed symbols. Raises
-  # Rhoella::ProfileError for unknown profiles/formats/languages —
-  # loud, never silently defaulted.
-  # `delta:` merges an inline format delta (a Hash, SPEC §2 algebra)
-  # over the resolved chain — the runtime-caller seam (plurimath#652):
-  # option hashes become deltas, never temp profiles.
-  def self.render_number(value, profile: "base", format: nil, lang: "en", delta: nil)
-    Profiles.render(value, profile: profile, format: format, lang: lang, delta: delta)
-  end
 
 
   # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
