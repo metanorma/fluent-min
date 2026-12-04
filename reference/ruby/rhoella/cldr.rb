@@ -119,6 +119,33 @@ module Rhoella
         { "primary" => runs.last, "secondary" => secondary }
       end
 
+      # The display name for a code (language, script or territory) in a
+      # locale (rhoella#39): the CLDR localenames tables baked into the
+      # package. `kind` is :language / :script / :territory (or the
+      # strings CLDR uses: "languages" / "scripts" / "territories"). nil
+      # for a code or locale the package lacks — the same fallback law
+      # as the other locale functions.
+      DISPLAY_KINDS = {
+        language: "languages", script: "scripts", territory: "territories",
+        languages: "languages", scripts: "scripts", territories: "territories",
+      }.freeze
+
+      def display_name(code, locale = "en-US", kind: :language)
+        table = DISPLAY_KINDS[kind.to_sym]
+        raise CldrError, "unknown display-name kind #{kind.inspect}" unless table
+
+        key = resolve(locale, display_name_locales)
+        return unless key
+
+        load_artifact("display-names/#{key}.json").dig(table, code.to_s)
+      end
+
+      def display_name_locales
+        @display_name_locales ||= manifest["artifacts"].keys
+                                         .grep(%r{\Adisplay-names/(.+)\.json\z}) { Regexp.last_match(1) }
+                                         .reject { |key| key == "manifest" }
+      end
+
       # Join already-localized items with the locale's listPattern
       # (start/middle/end/"2" composition). Locales or types the package
       # lacks fall back to the bare ", " join — the same fallback law as

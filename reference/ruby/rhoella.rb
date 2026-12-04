@@ -209,6 +209,14 @@ module Rhoella
     Cldr.calendar_symbols(locale)
   end
 
+  # The display name for a code (language, script or territory) in a
+  # locale (rhoella#39): Rhoella.display_name("de", locale: "fr") →
+  # "allemand"; kind: :language / :script / :territory. nil for a code
+  # or locale the package lacks — the locale-function fallback law.
+  def self.display_name(code, locale: "en-US", kind: :language)
+    Cldr.display_name(code, locale, kind: kind)
+  end
+
   # The CLDR plural category for a number in a locale (delegates to the
   # package-fed evaluator behind the plural selectors). `type:` selects
   # the CLDR table: :cardinal (default) or :ordinal.
