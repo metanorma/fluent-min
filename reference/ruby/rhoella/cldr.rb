@@ -146,69 +146,6 @@ module Rhoella
                                          .reject { |key| key == "manifest" }
       end
 
-      # The units surface (rhoella#40): per-locale unit display names and
-      # pluralized unit patterns from the CLDR units tables. `form` is
-      # :long (default), :short, or :narrow. The LOUD law: a unit the
-      # bake does not carry raises CldrError — never an English fallback;
-      # an unknown locale returns nil through the subtag ladder, like the
-      # other locale functions. Numbers are rendered by plurimath; these
-      # are the localized names and patterns it composes with.
-      UNIT_FORMS = { long: "long", short: "short", narrow: "narrow",
-                     "long" => "long", "short" => "short", "narrow" => "narrow" }.freeze
-
-      def unit_name(unit, locale: "en-US", form: :long)
-        record = unit_record(unit, locale, form)
-        return unless record
-
-        record["displayName"] or
-          raise CldrError, "no display name for unit #{unit.inspect} (form #{form.inspect})"
-      end
-
-      def unit_pattern(unit, count: 1, locale: "en-US", form: :long)
-        record = unit_record(unit, locale, form)
-        return unless record
-
-        patterns = record["patterns"] || {}
-        category = PluralRules.category(count.to_s, locale)
-        patterns[category] || patterns["other"] or
-          raise CldrError, "no unit pattern for unit #{unit.inspect} " \
-                           "(category #{category.inspect}, form #{form.inspect})"
-      end
-
-      # The compound patterns a form carries: per, times, power2, power3.
-      # A kind the form lacks raises CldrError (loud, never composed from
-      # English punctuation).
-      def unit_compound_pattern(kind, locale: "en-US", form: :long)
-        form_key = resolve_unit_form(form)
-        locale_key = resolve(locale, unit_locales)
-        return unless locale_key
-
-        compound = load_artifact("units/#{locale_key}.json").dig("compound", form_key) || {}
-        compound[kind.to_s] or
-          raise CldrError, "no compound unit pattern #{kind.inspect} " \
-                           "(available: #{compound.keys.join(', ')})"
-      end
-
-      def unit_locales
-        @unit_locales ||= manifest["artifacts"].keys
-                                  .grep(%r{\Aunits/(.+)\.json\z}) { Regexp.last_match(1) }
-                                  .reject { |key| key == "manifest" }
-      end
-
-      private def unit_record(unit, locale, form)
-        form_key = resolve_unit_form(form)
-        locale_key = resolve(locale, unit_locales)
-        return unless locale_key
-
-        record = load_artifact("units/#{locale_key}.json").dig("forms", form_key, unit.to_s)
-        record or raise CldrError, "the package carries no unit #{unit.inspect} " \
-                                   "(form #{form_key.inspect}, locale #{locale_key.inspect})"
-      end
-
-      private def resolve_unit_form(form)
-        UNIT_FORMS[form.to_sym] or raise CldrError, "unknown unit form #{form.inspect}"
-      end
-
       # Join already-localized items with the locale's listPattern
       # (start/middle/end/"2" composition). Locales or types the package
       # lacks fall back to the bare ", " join — the same fallback law as

@@ -242,32 +242,6 @@ module Rhoella
     Cldr.number_format(locale)
   end
 
-  # The unit display name for a CLDR unit id in a locale and form
-  # (rhoella#40): Rhoella.unit_name("length-kilometer", locale: "fr") →
-  # "kilomètres". form: :long (default) / :short / :narrow. A unit the
-  # package does not carry raises CldrError — never an English
-  # fallback; nil for locales the package lacks.
-  def self.unit_name(unit, locale: "en-US", form: :long)
-    Cldr.unit_name(unit, locale: locale, form: form)
-  end
-
-  # The pluralized unit pattern for a count in a locale and form
-  # (rhoella#40): Rhoella.unit_pattern("length-kilometer", count: 2,
-  # locale: "fr") → "{0} kilomètres" — the recipe plurimath composes
-  # with its rendered number. The plural category comes from the
-  # package's CLDR rules; a unit the package does not carry raises
-  # CldrError, never an English fallback; nil for unknown locales.
-  def self.unit_pattern(unit, count: 1, locale: "en-US", form: :long)
-    Cldr.unit_pattern(unit, count: count, locale: locale, form: form)
-  end
-
-  # The compound unit pattern for a form (rhoella#40): kind is :per,
-  # :times, :power2 or :power3. Raises CldrError for a form that lacks
-  # the kind; nil for unknown locales.
-  def self.unit_compound_pattern(kind, locale: "en-US", form: :long)
-    Cldr.unit_compound_pattern(kind, locale: locale, form: form)
-  end
-
   # Rhoella — a minimal Fluent (FTL) engine for Metanorma (Greek rhoia: the flow).
   #
   # Supported syntax (the Fluent subset Metanorma needs):
