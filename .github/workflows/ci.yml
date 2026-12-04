@@ -9,11 +9,13 @@ jobs:
   ruby:
     runs-on: ubuntu-latest
     env:
-      # The dev fixture must match the published data package: the
-      # rhoella/rhoella-cldr tag whose sealed artifacts the monorepo's
-      # vendor/cldr/ copy is byte-identical to (rhoella-ts's
-      # testsuite-diff-gate pattern).
-      CLDR_PACKAGE_REF: "v0.2.4"
+      # The dev fixture must match the data package the release wave
+      # ships: the rhoella/rhoella-cldr ref whose sealed artifacts the
+      # monorepo's vendor/cldr/ copy is byte-identical to (rhoella-ts's
+      # testsuite-diff-gate pattern). Pinned to the units-bake commit
+      # until rhoella-cldr 0.2.5 is tagged (the release is gated on the
+      # plurimath#664 vocabulary sign-off); then back to v0.2.5.
+      CLDR_PACKAGE_REF: "54327cf7c46e9a6567ca3275633c952329d62174"
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
@@ -21,8 +23,11 @@ jobs:
           ruby-version: "4.0"
       - name: The vendor/cldr fixture matches rhoella/rhoella-cldr at $CLDR_PACKAGE_REF
         run: |
-          git clone --depth 1 --branch "$CLDR_PACKAGE_REF" \
-            https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
+          # Fetch by ref so the pin accepts a tag, branch, or commit SHA.
+          git init --quiet ../rhoella-cldr
+          git -C ../rhoella-cldr remote add origin https://github.com/rhoella/rhoella-cldr.git
+          git -C ../rhoella-cldr fetch --quiet --depth 1 origin "$CLDR_PACKAGE_REF"
+          git -C ../rhoella-cldr checkout --quiet --detach FETCH_HEAD
           diff -r -x .git vendor/cldr ../rhoella-cldr/data
       - name: Regenerate the vectors and require them byte-identical
         run: |
