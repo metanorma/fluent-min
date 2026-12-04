@@ -95,27 +95,27 @@ module Rhoella
     end
 
     def root_path
-      [@data_path, gem_data_path, ENV["RHOELLA_COLLATION_DATA"]]
-        .compact.filter_map do |c|
-        expanded = File.expand_path(c)
-        next expanded if File.file?(expanded)
+      check_root_candidate(@data_path) ||
+        check_root_candidate(gem_data_path) ||
+        check_root_candidate(ENV["RHOELLA_COLLATION_DATA"]) or
+        raise Error, MISSING_DATA_MESSAGE
+    end
 
-        joined = File.join(expanded, "collation", "root.json")
-        joined if File.file?(joined)
-      end.first or raise Error, MISSING_DATA_MESSAGE
+    def check_root_candidate(candidate)
+      return nil unless candidate
+
+      expanded = File.expand_path(candidate)
+      return expanded if File.file?(expanded)
+
+      joined = File.join(expanded, "collation", "root.json")
+      joined if File.file?(joined)
     end
 
     def gem_data_path
       require "rhoella/cldr"
-      path = if defined?(::Rhoella::Cldr::Data)
-               ::Rhoella::Cldr::Data::PATH
-             else
-               require "rubygems"
-               spec = Gem::Specification.find_by_name("rhoella-cldr")
-               File.join(spec.gem_dir, "data")
-             end
-      File.join(path, "collation", "root.json")
-    rescue LoadError, NameError, Gem::LoadError
+      path = ::Rhoella::Cldr.gem_data_path
+      path && File.join(path, "collation", "root.json")
+    rescue LoadError, NameError
       nil
     end
 

@@ -166,6 +166,28 @@ module Rhoella
         true
       end
 
+      # Locate the installed rhoella-cldr gem's data directory without
+      # triggering a full RubyGems stub scan (which costs seconds outside
+      # Bundler). Returns nil when the companion gem is absent.
+      def gem_data_path
+        return ::Rhoella::Cldr::Data::PATH if defined?(::Rhoella::Cldr::Data::PATH)
+
+        if defined?(Gem) && (spec = Gem.loaded_specs["rhoella-cldr"])
+          return File.join(spec.gem_dir, "data")
+        end
+
+        if (on_path = find_on_load_path("rhoella/cldr/data.rb"))
+          require on_path
+          return ::Rhoella::Cldr::Data::PATH
+        end
+
+        return nil if defined?(Bundler)
+
+        find_in_gem_paths
+      rescue LoadError
+        nil
+      end
+
       private
 
       # ListPattern composition (CLDR): two items use the "2" pair
@@ -202,30 +224,50 @@ module Rhoella
       # but does not carry the seal is broken — loud CldrError naming
       # it, never a silent substitution of different data.
       def data_dir
-        @data_dir ||= begin
-          resolved = [@data_path, gem_data_path, ENV["RHOELLA_CLDR_DATA"]].compact.filter_map do |c|
-            expanded = File.expand_path(c)
-            next unless File.exist?(expanded)
-            raise CldrError, broken_path_message(expanded) unless package?(expanded)
+        @data_dir ||= check_candidate(@data_path) ||
+          check_candidate(gem_data_path) ||
+          check_candidate(ENV["RHOELLA_CLDR_DATA"]) or
+          raise CldrError, MISSING_PACKAGE_MESSAGE
+      end
 
-            expanded
-          end.first
-          resolved or raise CldrError, MISSING_PACKAGE_MESSAGE
-        end
+      def check_candidate(candidate)
+        return nil unless candidate
+
+        expanded = File.expand_path(candidate)
+        return nil unless File.exist?(expanded)
+        raise CldrError, broken_path_message(expanded) unless package?(expanded)
+
+        expanded
       end
 
       def package?(candidate)
         File.file?(File.join(candidate, "manifest.json"))
       end
 
-      # The installed rhoella-cldr data gem: lazily required, silently
-      # skipped when the gem is absent (LoadError — the
-      # optional-companion law).
-      def gem_data_path
-        require "rhoella/cldr/data"
-        Rhoella::Cldr::Data::PATH
-      rescue LoadError
+      def find_on_load_path(relpath)
+        $LOAD_PATH.each do |dir|
+          full = File.join(dir, relpath)
+          return full if File.file?(full)
+        end
         nil
+      end
+
+      def find_in_gem_paths
+        return nil unless defined?(Gem)
+
+        candidates = Gem.path.flat_map do |base|
+          Dir.glob(File.join(base, "gems", "rhoella-cldr-[0-9]*", "data"))
+        end.select { |dir| package?(dir) }
+        return nil if candidates.empty?
+
+        candidates.max_by { |dir| gem_dir_version(dir) }
+      end
+
+      def gem_dir_version(dir)
+        dirname = File.basename(File.dirname(dir))
+        Gem::Version.new(dirname.delete_prefix("rhoella-cldr-"))
+      rescue ArgumentError
+        Gem::Version.new("0")
       end
 
       def broken_path_message(path)
@@ -245,13 +287,15 @@ module Rhoella
           entry = manifest.dig("artifacts", path)
           raise CldrError, "artifact #{path.inspect} is not in the package manifest" unless entry
 
-          actual = Digest::SHA256.file(File.join(dir, path)).hexdigest
+          raw = File.binread(File.join(dir, path))
+          actual = Digest::SHA256.hexdigest(raw)
           unless actual == entry["sha256"]
             raise CldrError, "checksum mismatch for #{path.inspect}: " \
                              "expected #{entry['sha256']}, got #{actual} — the sealed " \
                              "package was modified; re-run tools/bake_cldr.rb"
           end
-          deep_freeze(JSON.parse(File.read(File.join(dir, path))))
+          raw.force_encoding(Encoding::UTF_8)
+          deep_freeze(JSON.parse(raw))
         end
       end
 
