@@ -12,14 +12,29 @@ require "json"
 module Rhoella
   module Native
     AVAILABLE = begin
-      require_relative "../../../lib/rhoella_native/rhoella_native_ext"
-      true
-    rescue LoadError
+      # The installed platform gem carries a versioned extension
+      # (lib/rhoella/<major.minor>/rhoella_native); the source gem and
+      # the dev build put it at lib/rhoella/rhoella_native. Then the dev
+      # bundle in lib/rhoella_native.
+      ruby_version = RUBY_VERSION.split(".").take(2).join(".")
       begin
-        require "rhoella_native/rhoella_native_ext"
+        require "rhoella/#{ruby_version}/rhoella_native"
         true
       rescue LoadError
-        false
+        require "rhoella/rhoella_native"
+        true
+      end
+    rescue LoadError
+      begin
+        require_relative "../../../lib/rhoella_native/rhoella_native"
+        true
+      rescue LoadError
+        begin
+          require "rhoella_native/rhoella_native"
+          true
+        rescue LoadError
+          false
+        end
       end
     end
 

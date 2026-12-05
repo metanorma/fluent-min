@@ -19,9 +19,31 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = ">= 3.0"
 
+  # The Rust core is the engine (the owner ruling 2026-12-05); the Ruby
+  # leg is a runtime over it through the magnus extension. The source
+  # gem compiles on install; the cross-gem build ships the platform
+  # gems. Engines without a C toolchain fall back to the reference.
+  spec.extensions = ["ext/rhoella_native/extconf.rb"]
+
   # CODE ONLY (the owner's architecture decision, rhoella#24): the CLDR
   # data is the OPTIONAL rhoella-cldr gem, never this gem's payload —
   # the loader resolves it by explicit path, installed gem, or ENV.
-  spec.files = Dir["reference/ruby/**/*.rb", "README.md"]
-  spec.require_paths = ["reference/ruby"]
+  spec.files = Dir["reference/ruby/**/*.rb", "ext/rhoella_native/**/*",
+                   "README.md", "Rakefile", "rhoella.gemspec", "LICENSE",
+                   "Cargo.toml", "Cargo.lock"]
+                 .reject { |file| File.directory?(file) }
+                 .reject { |file| file.include?("/target/") || file.start_with?("target/") }
+                 # The cross-gem build stages the compiled extension at
+                 # lib/rhoella/rhoella_native.<so|dylib|dll>; keep it in
+                 # platform gems and keep every other binary out.
+                 .reject do |file|
+                   file =~ /\.(so|dylib|dll|bundle)\Z/ &&
+                     file !~ %r{\Alib/rhoella/rhoella_native\.(so|dylib|dll)\Z}
+                 end
+  spec.require_paths = ["reference/ruby", "lib"]
+
+  # rb-sys drives the extension build (extconf.rb -> create_rust_makefile).
+  # Pin the minor: the cross-gem action selects the rb-sys-dock image from
+  # this constraint, and the binary ships for the current line.
+  spec.add_dependency "rb_sys", "~> 0.9.130"
 end
