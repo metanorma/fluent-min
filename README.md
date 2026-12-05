@@ -31,6 +31,15 @@ once to prove the compile-on-install path. `release.yml` builds the
 platform gems for a release tag with the oxidize-rb cross-gem matrix and
 pushes them with RubyGems trusted publishing, alongside the source gem.
 
+The platform-gem leg is the one owner-side setup: RubyGems binds a trusted
+publisher to a repository and workflow, so the `rhoella` gem needs a
+GitHub Actions trusted publisher for `rhoella/rhoella` with the workflow
+filename `release.yml` (no environment). The source gem publishes through
+the `metanorma/ci` reusable rubygems workflow, which has its own publisher
+entry; the native leg is a job in this repository's `release.yml`, so it
+presents a different workflow claim. Once that entry exists, the next `v*`
+tag builds and pushes the platform gems.
+
 ## Supported syntax (the Fluent subset Metanorma needs)
 
 - messages `id = pattern`; ids `[A-Za-z][A-Za-z0-9_-]*`; terms carry a
