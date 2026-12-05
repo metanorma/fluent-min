@@ -2,7 +2,7 @@ PATH
   remote: .
   specs:
     rhoella (0.3.0)
-      rb_sys (~> 0.9.39)
+      rb_sys (~> 0.9.130)
 
 GEM
   remote: https://rubygems.org/

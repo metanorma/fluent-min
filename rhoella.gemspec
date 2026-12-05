@@ -37,5 +37,7 @@ Gem::Specification.new do |spec|
   spec.require_paths = ["reference/ruby"]
 
   # rb-sys drives the extension build (extconf.rb -> create_rust_makefile).
-  spec.add_dependency "rb_sys", "~> 0.9.39"
+  # Pin the minor: the cross-gem action selects the rb-sys-dock image from
+  # this constraint, and the binary ships for the current line.
+  spec.add_dependency "rb_sys", "~> 0.9.130"
 end
