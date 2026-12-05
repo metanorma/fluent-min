@@ -63,7 +63,7 @@ jobs:
   release:
     # The tag push carries the native leg only; the reusable release
     # runs from the dispatch and PR-close events.
-    if: github.event_name != 'push'
+    if: github.event_name == 'pull_request' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && github.event.inputs.next_version != 'skip')
     uses: metanorma/ci/.github/workflows/rubygems-release.yml@main
     with:
       next_version: ${{ github.event.inputs.next_version }}
@@ -82,7 +82,7 @@ jobs:
   # The native leg: build the platform gems for the tag and push them
   # with RubyGems trusted publishing. One release workflow, one tag.
   native-ci-data:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.next_version == 'skip')
     runs-on: ubuntu-22.04
     outputs:
       result: ${{ steps.fetch.outputs.result }}
@@ -102,7 +102,7 @@ jobs:
   native-build:
     name: Build native gems
     needs: native-ci-data
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.next_version == 'skip')
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -127,7 +127,7 @@ jobs:
   native-publish:
     name: Publish platform gems
     needs: native-build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.next_version == 'skip')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
