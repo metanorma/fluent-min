@@ -300,7 +300,8 @@ module Rhoella
   # would route it to keywords on Ruby 3+.
   def self.format(pattern, vars = {}, messages = {}, options = {})
     if Native.active? && native_format_options?(options) && native_format_data?(pattern, vars, messages)
-      return Native.format(pattern, vars, messages, options.fetch(:locale, "en-US"))
+      return Native.format(pattern, vars, messages, options.fetch(:locale, "en-US"),
+                           use_isolating: options.fetch(:use_isolating, false))
     end
 
     table = messages.transform_values do |value|
@@ -315,8 +316,7 @@ module Rhoella
   # The Rust core's raw-pattern entry point formats with the default
   # registry and the en-US locale; any other option keeps the Ruby path.
   def self.native_format_options?(options)
-    options.keys.all? { |key| %i[locale use_isolating].include?(key) } &&
-      !options.fetch(:use_isolating, false)
+    options.keys.all? { |key| %i[locale use_isolating].include?(key) }
   end
 
   # The binding takes UTF-8 strings and scalar variables; array

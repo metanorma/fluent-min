@@ -136,10 +136,10 @@ module Rhoella
         invoke(collation, :compare, a.to_s, b.to_s, locale&.to_s)
       end
 
-      def format(pattern, vars, messages, locale = "en-US")
-        invoke(fluent, :format_with_locale, pattern.to_s,
+      def format(pattern, vars, messages, locale = "en-US", use_isolating: false)
+        invoke(fluent, :format_with_options, pattern.to_s,
                JSON.generate(vars.transform_values(&:to_s)), JSON.generate(messages),
-               locale.to_s)
+               locale.to_s, use_isolating)
       end
 
       private
