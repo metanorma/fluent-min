@@ -5,6 +5,9 @@ require "rake/clean"
 
 CLEAN.include("ext/rhoella_native/target")
 
+# The cross-gem native:<platform> tasks (rb-sys extension task).
+Dir.glob("rakelib/*.rake").each { |rake| load rake }
+
 # Native gem building (the parsanol-ruby pattern): the source gem
 # compiles the extension on install; the cross-gem build produces the
 # platform gems.

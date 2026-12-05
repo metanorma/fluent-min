@@ -60,7 +60,7 @@ jobs:
         run: |
           (cd ext/rhoella_native && cargo build --release)
           mkdir -p lib/rhoella_native
-          cp ext/rhoella_native/target/release/librhoella_native_ext.so lib/rhoella_native/rhoella_native_ext.so
+          cp target/release/librhoella_native.so lib/rhoella_native/rhoella_native.so
       - run: bundle install --jobs 4 --retry 3
       - name: The Ruby suite runs on the Rust engine
         run: bundle exec rspec

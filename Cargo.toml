@@ -1,0 +1,3 @@
+[workspace]
+members = ["ext/rhoella_native"]
+resolver = "2"

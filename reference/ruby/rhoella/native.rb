@@ -18,12 +18,12 @@ module Rhoella
         require "rhoella/rhoella_native"
         true
       rescue LoadError
-        require_relative "../../../lib/rhoella_native/rhoella_native_ext"
+        require_relative "../../../lib/rhoella_native/rhoella_native"
         true
       end
     rescue LoadError
       begin
-        require "rhoella_native/rhoella_native_ext"
+        require "rhoella_native/rhoella_native"
         true
       rescue LoadError
         false

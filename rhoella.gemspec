@@ -29,7 +29,8 @@ Gem::Specification.new do |spec|
   # data is the OPTIONAL rhoella-cldr gem, never this gem's payload —
   # the loader resolves it by explicit path, installed gem, or ENV.
   spec.files = Dir["reference/ruby/**/*.rb", "ext/rhoella_native/**/*",
-                   "README.md", "Rakefile", "rhoella.gemspec", "LICENSE"]
+                   "README.md", "Rakefile", "rhoella.gemspec", "LICENSE",
+                   "Cargo.toml", "Cargo.lock"]
                  .reject { |file| File.directory?(file) }
                  .reject { |file| file.include?("/target/") || file.start_with?("target/") }
                  .reject { |file| file =~ /\.(so|dylib|dll|bundle)\Z/ }
