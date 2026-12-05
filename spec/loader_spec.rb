@@ -65,14 +65,15 @@ RSpec.describe "the Rhoella::Cldr loader seam" do
         puts Rhoella::Cldr.gem_data_path.end_with?("rhoella-cldr-0.2.4/data")
       RUBY
       env = {
-        # A plain installed-gem process: GEM_PATH carries only the fake
-        # install, and every Bundler hook the spec runner hands down is
-        # dropped — RUBYOPT=-rbundler/setup on bundler 2/3, and on bundler
-        # 4 BUNDLER_SETUP, which RubyGems auto-requires at startup. Left in
-        # place, either one re-points GEM_HOME/GEM_PATH at the bundle,
-        # where the data gem is not. No explicit path, no ENV data source.
-        "GEM_PATH" => home,
-        "GEM_HOME" => nil,
+        # A plain installed-gem process: GEM_HOME/GEM_PATH carry only the
+        # fake install (a host gem dir left visible would supply its own
+        # rhoella or rhoella-cldr), and every Bundler hook the spec runner
+        # hands down is dropped — RUBYOPT=-rbundler/setup on bundler 2/3,
+        # and on bundler 4 BUNDLER_SETUP, which RubyGems auto-requires at
+        # startup. Left in place, either one re-points GEM_HOME/GEM_PATH at
+        # the bundle, where the data gem is not. No explicit path, no ENV
+        # data source.
+        "GEM_HOME" => home, "GEM_PATH" => home,
         "RUBYOPT" => nil,
         "RUBYLIB" => nil,
         "RHOELLA_CLDR_DATA" => nil, "RHOELLA_COLLATION_DATA" => nil
