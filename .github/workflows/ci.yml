@@ -147,7 +147,7 @@ jobs:
       - run: ruby tools/gen_vectors.rb
       - name: Open the refresh PR when the vectors changed
         env:
-          GH_TOKEN: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.RHOELLA_CI_PAT_TOKEN }}
           RHOELLA_CI_EMAIL: ${{ vars.RHOELLA_CI_EMAIL }}
         run: |
           if git diff --quiet testsuite/semantics/expected; then
