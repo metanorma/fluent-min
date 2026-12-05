@@ -76,6 +76,14 @@ RSpec.describe "the Rust engine binding", if: Rhoella::Native.available? do
     end
   end
 
+  it "matches the reference locale-aware format" do
+    native = Rhoella::Native.format("{ NUMBER($n) }", { "n" => "1234.5" }, {}, "fr")
+    reference = with_ruby_engine do
+      Rhoella.format("{ NUMBER($n) }", { "n" => "1234.5" }, {}, locale: "fr")
+    end
+    expect(native).to eq(reference)
+  end
+
   def with_ruby_engine
     previous = ENV["RHOELLA_ENGINE"]
     ENV["RHOELLA_ENGINE"] = "ruby"

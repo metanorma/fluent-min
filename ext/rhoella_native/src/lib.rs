@@ -160,10 +160,11 @@ fn collation_compare_inner(a: String, b: String, locale: Option<String>) -> Resu
 
 /// Formats a raw pattern against a variable bag and an id → pattern
 /// message map, through the Rust core's raw-pattern entry point.
-fn format_inner(
+fn format_with_locale_inner(
     pattern: String,
     vars_json: String,
     messages_json: String,
+    locale: String,
 ) -> Result<String, Error> {
     let ruby = Ruby::get().expect("ruby initialized");
     let vars: HashMap<String, String> =
@@ -197,7 +198,11 @@ fn format_inner(
         .map(|message| (message.id.clone(), message))
         .collect();
 
-    rhoella::format(&pattern, &vars, &messages).map_err(|e| core_error(&ruby, e))
+    rhoella::format_with_locale(&pattern, &vars, &messages, &locale).map_err(|e| core_error(&ruby, e))
+}
+
+fn format_inner(pattern: String, vars_json: String, messages_json: String) -> Result<String, Error> {
+    format_with_locale_inner(pattern, vars_json, messages_json, "en-US".to_string())
 }
 
 #[magnus::init]
@@ -228,6 +233,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
 
     let fluent: RModule = module.define_module("Fluent")?;
     fluent.define_module_function("format", function!(format_inner, 3))?;
+    fluent.define_module_function("format_with_locale", function!(format_with_locale_inner, 4))?;
 
     Ok(())
 }
