@@ -78,18 +78,23 @@ module Rhoella
     # collation (root when `locale` is nil). Raises
     # Rhoella::Collation::Error when no data source resolves.
     def sort_key(str, locale: nil)
+      return Native.collation_sort_key(str, locale: locale) if Native.active?
+
       for_locale(locale).sort_key(str.each_codepoint.to_a)
     end
 
     # Byte-level collation of two strings: -1 / 0 / 1 under the
     # locale's collation (root when `locale` is nil).
     def compare(a, b, locale: nil)
+      return Native.collation_compare(a, b, locale: locale) if Native.active?
+
       for_locale(locale).compare(a.each_codepoint.to_a, b.each_codepoint.to_a)
     end
 
     def data_path=(path)
       @data_path = path
       reset!
+      Native.set_data_dir(path) if Native.available?
     end
 
     def reset!

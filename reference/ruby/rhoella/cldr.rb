@@ -35,6 +35,7 @@ module Rhoella
       def data_path=(path)
         @data_path = path
         reset!
+        Native.set_data_dir(path) if Native.available?
       end
 
       # Clear resolution and the caches derived from it (hosts/tests

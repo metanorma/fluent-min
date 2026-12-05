@@ -174,6 +174,11 @@ module Rhoella
   # ENV["RHOELLA_COLLATION_DATA"]).
   autoload :Collation, "rhoella/collation"
 
+  # The Rust-core binding (magnus, the owner ruling 2026-12-05): the
+  # engine when the extension is installed; RHOELLA_ENGINE=ruby forces
+  # the reference above (the conformance-vector generator does).
+  autoload :Native, "rhoella/native"
+
   # ---------------------------------------------------------------------------
   # The CLDR engine API (Kaleidl-style module functions): the audited
   # surface every consumer of the twitter_cldr replacement calls.
@@ -186,6 +191,8 @@ module Rhoella
   # package lacks and for rule syntax beyond the evaluator's documented
   # subset — never silently wrong.
   def self.spellout(number, locale: "en-US", ruleset: "spellout-cardinal")
+    return Native.spellout(number, locale, ruleset) if Native.active?
+
     Cldr.spellout(number, locale: locale, ruleset: ruleset)
   end
 
@@ -193,12 +200,16 @@ module Rhoella
   # forms come from their baked roles. `ruleset:` selects a baked
   # ruleset (default "spellout-ordinal", the citation ordinal).
   def self.ordinal(number, locale: "en-US", ruleset: "spellout-ordinal")
+    return Native.ordinal(number, locale, ruleset) if Native.active?
+
     Cldr.ordinal(number, locale: locale, ruleset: ruleset)
   end
 
   # The gregorian calendar symbol tables for a locale: months, days,
   # dayPeriods — wide/abbreviated contexts under their CLDR keys.
   def self.calendar_symbols(locale)
+    return Native.calendar_symbols(locale) if Native.active?
+
     Cldr.calendar_symbols(locale)
   end
 
@@ -207,6 +218,8 @@ module Rhoella
   # "allemand"; kind: :language / :script / :territory. nil for a code
   # or locale the package lacks — the locale-function fallback law.
   def self.display_name(code, locale: "en-US", kind: :language)
+    return Native.display_name(code, locale, kind: kind) if Native.active?
+
     Cldr.display_name(code, locale, kind: kind)
   end
 
@@ -220,6 +233,8 @@ module Rhoella
   # Join already-localized items with the locale's baked listPattern
   # (the host localizes; rhoella only joins).
   def self.list(items, locale: "en-US", conj: "and", style: "standard")
+    return Native.list(items, locale, conj: conj, style: style) if Native.active?
+
     Cldr.list(items, locale: locale, conj: conj, style: style)
   end
 
@@ -229,6 +244,8 @@ module Rhoella
   # plurimath surface). nil for locales the package lacks; CldrError
   # when no package is installed.
   def self.number_symbols(locale)
+    return Native.number_symbols(locale) if Native.active?
+
     Cldr.number_symbols(locale)
   end
 
@@ -239,6 +256,8 @@ module Rhoella
   # consumes. nil for locales the package lacks; CldrError when no
   # package is installed.
   def self.number_format(locale)
+    return Native.number_format(locale) if Native.active?
+
     Cldr.number_format(locale)
   end
 
@@ -280,6 +299,10 @@ module Rhoella
   # hash keeps the vars bag a trailing literal — a kwargs signature
   # would route it to keywords on Ruby 3+.
   def self.format(pattern, vars = {}, messages = {}, options = {})
+    if Native.active? && native_format_options?(options) && native_format_data?(pattern, vars, messages)
+      return Native.format(pattern, vars, messages)
+    end
+
     table = messages.transform_values do |value|
       [Parser.new(value).parse_elements(stop: nil), {}]
     end
@@ -289,9 +312,28 @@ module Rhoella
       Parser.new(pattern).parse_elements(stop: nil), [])
   end
 
+  # The Rust core's raw-pattern entry point formats with the default
+  # registry and the en-US locale; any other option keeps the Ruby path.
+  def self.native_format_options?(options)
+    options.keys.all? { |key| %i[locale use_isolating].include?(key) } &&
+      options.fetch(:locale, "en-US") == "en-US" &&
+      !options.fetch(:use_isolating, false)
+  end
+
+  # The binding takes UTF-8 strings and scalar variables; array
+  # variables and the CESU-8 lone-surrogate form stay on the Ruby path.
+  # The core does not yet combine surrogate escapes straddling adjacent
+  # string literals (tracked on rhoella-rs), so those patterns stay too.
+  def self.native_format_data?(pattern, vars, messages)
+    pattern.valid_encoding? &&
+      !pattern.match?(/\\u[dD][89A-Fa-f][0-9A-Fa-f]{2}/i) &&
+      messages.values.all? { |value| value.is_a?(String) && value.valid_encoding? } &&
+      vars.values.all? { |value| value.is_a?(String) || value.is_a?(Numeric) }
+  end
+  private_class_method :native_format_options?, :native_format_data?
+
   class Bundle
     DEFAULT_LOCALES = ["en-US"].freeze
-
     attr_reader :messages, :functions, :locales, :use_isolating
 
     # `use_isolating` defaults to FALSE. fluent.js and fluent-rs default

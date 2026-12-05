@@ -41,6 +41,38 @@ jobs:
       - name: The sealed CLDR package verifies against its manifest seal
         run: ruby tools/verify_cldr.rb
 
+  # The Rust core is the engine (the owner ruling 2026-12-05): the Ruby
+  # leg is a runtime over it, built with magnus. The extension is built
+  # here and the full suite, the arbiter diff and the upstream fixtures
+  # run with RHOELLA_ENGINE=rust. RHOELLA_ENGINE=ruby (and the job above,
+  # where the extension is absent) keeps the reference path green.
+  native:
+    runs-on: ubuntu-latest
+    env:
+      RHOELLA_ENGINE: "rust"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the magnus extension
+        run: |
+          (cd ext/rhoella_native && cargo build --release)
+          mkdir -p lib/rhoella_native
+          cp ext/rhoella_native/target/release/librhoella_native_ext.so lib/rhoella_native/rhoella_native_ext.so
+      - run: bundle install --jobs 4 --retry 3
+      - name: The Ruby suite runs on the Rust engine
+        run: bundle exec rspec
+      - name: The vectors still regenerate from the Ruby arbiter
+        run: |
+          ruby tools/gen_vectors.rb
+          git diff --exit-code testsuite/semantics/expected
+      - name: Upstream conformance and behavior on the Rust engine
+        run: |
+          ruby tools/run_conformance.rb
+          ruby tools/run_behavior.rb
+
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,
   # rhoella/rhoella-ts). Each vendors this testsuite at a pinned ref

@@ -7,13 +7,26 @@ oldest root — a stream of well-formed labels. Single implementation
 semantic, four runtimes:
 
 - `reference/ruby` — the Ruby reference; the arbiter that generates the
-  conformance vectors, and the published `rhoella` gem
+  conformance vectors, and the published `rhoella` gem — a runtime over
+  the Rust core when the magnus extension is installed
+- [rhoella/rhoella-rs](https://github.com/rhoella/rhoella-rs) — the Rust
+  core: the engine every runtime binds
 - sibling libraries, each vendoring this testsuite at a pinned ref and
   running their own parity + conformance CI:
   [rhoella/rhoella-py](https://github.com/rhoella/rhoella-py) (Python),
-  [rhoella/rhoella-rs](https://github.com/rhoella/rhoella-rs) (Rust),
   [rhoella/rhoella-ts](https://github.com/rhoella/rhoella-ts)
   (TypeScript, wasm-deployable pure core)
+
+## Engine
+
+The Rust core is the engine (the owner ruling 2026-12-05); the Ruby gem is
+a runtime over it. The optional magnus extension in `ext/rhoella_native`
+binds the core's CLDR, collation and raw Fluent surfaces. The public API is
+unchanged and falls back to the reference when the extension is absent;
+`RHOELLA_ENGINE=ruby` forces the reference (the vector generator does).
+Build it with `(cd ext/rhoella_native && cargo build --release)`; CI builds
+it and runs the full suite, the arbiter diff and the upstream fixtures on
+the Rust engine.
 
 ## Supported syntax (the Fluent subset Metanorma needs)
 
