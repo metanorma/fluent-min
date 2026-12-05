@@ -107,6 +107,7 @@ jobs:
           path: pkg/
       - name: Install and test gem
         run: |
+          git config --global core.autocrlf false
           git clone --quiet --depth 1 --branch v0.2.4 https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
           gem install pkg/rhoella-*.gem --verbose
           RHOELLA_CLDR_DATA=../rhoella-cldr/data ruby .github/scripts/test_installed_gem.rb
@@ -126,6 +127,7 @@ jobs:
           path: pkg/
       - name: Install and test gem
         run: |
+          git config --global core.autocrlf false
           git clone --quiet --depth 1 --branch v0.2.4 https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
           gem install pkg/rhoella-*.gem --verbose
           RHOELLA_CLDR_DATA=../rhoella-cldr/data ruby .github/scripts/test_installed_gem.rb
@@ -146,6 +148,7 @@ jobs:
       - name: Install and test gem
         shell: bash
         run: |
+          git config --global core.autocrlf false
           git clone --quiet --depth 1 --branch v0.2.4 https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
           gem install pkg/rhoella-*.gem --verbose
           RHOELLA_CLDR_DATA=../rhoella-cldr/data ruby .github/scripts/test_installed_gem.rb
