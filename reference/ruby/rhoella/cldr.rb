@@ -216,6 +216,21 @@ module Rhoella
         nil
       end
 
+      # The package directory this module reads, in the fixed resolution
+      # order: explicit path → installed rhoella-cldr gem → ENV. An
+      # absent source (nonexistent path) falls through to the next one;
+      # nil when nothing resolves (the readers raise the install hint). A
+      # source that exists but does not carry the seal is broken — loud
+      # CldrError naming it, never a silent substitution of different
+      # data. Also the Rust core's seeding seam: Native hands the core
+      # this directory before a bound call, because the core itself
+      # resolves only an explicit directory or the ENV variable.
+      def resolved_package_dir
+        @data_dir ||= check_candidate(@data_path) ||
+          check_candidate(gem_data_path) ||
+          check_candidate(ENV["RHOELLA_CLDR_DATA"])
+      end
+
       private
 
       # ListPattern composition (CLDR): two items use the "2" pair
@@ -245,17 +260,10 @@ module Rhoella
 
       private
 
-      # The resolved package directory, in the fixed resolution order:
-      # explicit path → installed rhoella-cldr gem → ENV. An absent
-      # source (nonexistent path) falls through to the next one; when
-      # nothing resolves, the install hint raises. A source that exists
-      # but does not carry the seal is broken — loud CldrError naming
-      # it, never a silent substitution of different data.
+      # The resolved package directory: resolved_package_dir's order,
+      # with the install hint when nothing resolves.
       def data_dir
-        @data_dir ||= check_candidate(@data_path) ||
-          check_candidate(gem_data_path) ||
-          check_candidate(ENV["RHOELLA_CLDR_DATA"]) or
-          raise CldrError, MISSING_PACKAGE_MESSAGE
+        resolved_package_dir or raise CldrError, MISSING_PACKAGE_MESSAGE
       end
 
       def check_candidate(candidate)

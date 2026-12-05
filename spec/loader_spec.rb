@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "rbconfig"
 require "tmpdir"
 require "rhoella"
 
@@ -17,7 +18,8 @@ RSpec.describe "the Rhoella::Cldr loader seam" do
   before do
     # Each example starts from the resolution it is testing: no explicit
     # path, no ENV — the gem step resolves to nil in the bundle (the
-    # data gem is not a declared dependency of the test bundle).
+    # data gem is not a declared dependency of the test bundle; the
+    # installed-gem arm runs in a fresh process, below).
     Rhoella::Cldr.data_path = nil
     ENV.delete("RHOELLA_CLDR_DATA")
   end
@@ -40,6 +42,38 @@ RSpec.describe "the Rhoella::Cldr loader seam" do
     expect(Rhoella.list(%w[a b c])).to eq("a, b, and c")
     expect(Rhoella.plural_category(1, "en")).to eq("one")
     expect(Rhoella.calendar_symbols("en").dig("months", "format", "wide", "1")).to eq("January")
+  end
+
+  it "serves the locale functions through the installed rhoella-cldr gem" do
+    # The arm a host gets by default, and the one this bundle cannot
+    # exercise in-process: a fresh ruby — no explicit path, no ENV, no
+    # bundler setup — over a GEM_HOME where rhoella-cldr is installed.
+    # The fresh process must select the same engine as this one, so the
+    # example covers the Rust core wherever the extension is built.
+    Dir.mktmpdir("rhoella-gemhome") do |home|
+      FileUtils.mkdir_p(File.join(home, "gems", "rhoella-cldr-0.2.4"))
+      FileUtils.cp_r(FIXTURE, File.join(home, "gems", "rhoella-cldr-0.2.4", "data"))
+
+      script = <<~RUBY
+        require "rhoella"
+        engine = Rhoella::Native.engine
+        abort("engine is \#{engine}, expected \#{ARGV[0]}") unless engine == ARGV[0]
+        puts Rhoella.spellout(42, locale: "en")
+        puts Rhoella.list(%w[a b c])
+        puts Rhoella.calendar_symbols("ja").dig("months", "format", "wide", "1")
+        puts Rhoella::Collation.compare("ä", "z", locale: "sv")
+        puts Rhoella::Cldr.gem_data_path.end_with?("rhoella-cldr-0.2.4/data")
+      RUBY
+      env = {
+        "GEM_PATH" => [home, *Gem.path].join(File::PATH_SEPARATOR),
+        "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil, "BUNDLE_BIN_PATH" => nil,
+        "RHOELLA_CLDR_DATA" => nil, "RHOELLA_COLLATION_DATA" => nil
+      }
+      lib_dir = File.expand_path("../reference/ruby", __dir__)
+      out = IO.popen([env, RbConfig.ruby, "-I", lib_dir, "-e", script, Rhoella::Native.engine], &:read)
+      expect($?.exitstatus).to eq(0)
+      expect(out.lines.map(&:strip)).to eq(["forty-two", "a, b, and c", "1月", "1", "true"])
+    end
   end
 
   it "prefers the explicit data_path over ENV" do
