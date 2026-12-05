@@ -116,6 +116,13 @@ jobs:
           git clone --quiet --depth 1 --branch v0.2.4 https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
           gem install pkg/rhoella-*.gem --verbose
           RHOELLA_CLDR_DATA=../rhoella-cldr/data ruby .github/scripts/test_installed_gem.rb
+      # The arm a host gets by default: the data gem installed, nothing
+      # else. The leg above cannot see a core that was never pointed at
+      # the installed gem.
+      - name: Install and test with the data gem installed (no RHOELLA_CLDR_DATA)
+        run: |
+          gem install rhoella-cldr -v 0.2.4 --no-document
+          ruby .github/scripts/test_installed_gem.rb
 
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,

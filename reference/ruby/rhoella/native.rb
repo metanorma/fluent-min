@@ -61,8 +61,11 @@ module Rhoella
         active? ? "rust" : "ruby"
       end
 
+      # The explicit seam (Cldr.data_path= / Collation.data_path=): point
+      # the core at a package directory; nil detaches it.
       def set_data_dir(path)
-        invoke(cldr, :set_data_dir, path&.to_s) if AVAILABLE
+        @core_data_dir = path && File.expand_path(path)
+        RhoellaNative::Cldr.set_data_dir(path&.to_s) if AVAILABLE
       end
 
       def release
@@ -141,11 +144,26 @@ module Rhoella
       private
 
       def cldr
+        seed(Rhoella::Cldr)
         RhoellaNative::Cldr
       end
 
       def collation
+        seed(Rhoella::Collation)
         RhoellaNative::Collation
+      end
+
+      # The core reads ONE package directory — the one set explicitly
+      # above, else RHOELLA_CLDR_DATA — and knows nothing of an installed
+      # gem. The modules' data_path= covers the explicit arm only, so
+      # before a bound call hand the core the package the Ruby reference
+      # resolves for that surface (explicit path → installed rhoella-cldr
+      # gem → ENV). Pointed only when a directory resolves and it moved:
+      # the core's set_data_dir drops every cache, and an unresolved
+      # surface leaves the core to its own ENV arm (or its own error).
+      def seed(mod)
+        dir = mod.resolved_package_dir
+        set_data_dir(dir) if dir && dir != @core_data_dir
       end
 
       def fluent

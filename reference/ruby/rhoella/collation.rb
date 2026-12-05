@@ -98,6 +98,7 @@ module Rhoella
     end
 
     def reset!
+      @root_path = nil
       @comparators = nil
     end
 
@@ -169,16 +170,37 @@ module Rhoella
     # collation/), or nil when the root table was resolved to a bare
     # file (no package → no tailorings).
     def package_dir
-      path = root_path
-      dir = File.directory?(path) ? path : File.dirname(File.dirname(path))
-      File.file?(File.join(dir, "manifest.json")) ? dir : nil
+      sealed_package_dir(root_path)
+    end
+
+    # The package directory the Rust core reads for the collation
+    # surfaces: root_path's resolution without raising — nil when nothing
+    # resolves, or when the root table is a bare file outside a sealed
+    # package (the core verifies the seal and cannot read one). Native's
+    # seeding seam: the core resolves only an explicit directory or
+    # RHOELLA_CLDR_DATA, and knows nothing of an installed gem.
+    def resolved_package_dir
+      path = resolved_root_path
+      sealed_package_dir(path) if path
     end
 
     def root_path
-      check_root_candidate(@data_path) ||
+      resolved_root_path or raise Error, MISSING_DATA_MESSAGE
+    end
+
+    # The root table's resolution order — the explicit path, the
+    # installed rhoella-cldr gem, ENV["RHOELLA_COLLATION_DATA"] — nil
+    # when nothing resolves. Memoized per resolution (reset! clears it):
+    # the native engine resolves it before every bound call.
+    def resolved_root_path
+      @root_path ||= check_root_candidate(@data_path) ||
         check_root_candidate(gem_data_path) ||
-        check_root_candidate(ENV["RHOELLA_COLLATION_DATA"]) or
-        raise Error, MISSING_DATA_MESSAGE
+        check_root_candidate(ENV["RHOELLA_COLLATION_DATA"])
+    end
+
+    def sealed_package_dir(root_json_path)
+      dir = File.directory?(root_json_path) ? root_json_path : File.dirname(File.dirname(root_json_path))
+      File.file?(File.join(dir, "manifest.json")) ? dir : nil
     end
 
     def check_root_candidate(candidate)
