@@ -73,6 +73,50 @@ jobs:
           ruby tools/run_conformance.rb
           ruby tools/run_behavior.rb
 
+  # The source gem compiles the Magnus extension on install; build it on
+  # main and install it once on Linux to prove that path (the platform
+  # matrix is built at release time by release.yml).
+  source-gem:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+          cargo-cache: true
+          cache-version: v1
+      - name: Build the source gem
+        run: bundle exec rake gem:native:any
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-gem
+          path: pkg/*.gem
+          if-no-files-found: error
+
+  smoke-source:
+    needs: source-gem
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: false
+          cargo-cache: true
+          cache-version: v1
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-gem
+          path: pkg/
+      - name: Install and test the compiled source gem
+        run: |
+          git config --global core.autocrlf false
+          git clone --quiet --depth 1 --branch v0.2.4 https://github.com/rhoella/rhoella-cldr.git ../rhoella-cldr
+          gem install pkg/rhoella-*.gem --verbose
+          RHOELLA_CLDR_DATA=../rhoella-cldr/data ruby .github/scripts/test_installed_gem.rb
+
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,
   # rhoella/rhoella-ts). Each vendors this testsuite at a pinned ref
