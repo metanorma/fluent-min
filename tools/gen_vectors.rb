@@ -4,6 +4,8 @@
 # (the arbiter). Usage: ruby tools/gen_vectors.rb  — writes
 # testsuite/semantics/expected/core.json and testsuite/semantics/expected/errors.json.
 
+ENV["RHOELLA_ENGINE"] = "ruby"
+
 require "json"
 $LOAD_PATH.unshift(File.expand_path("../reference/ruby", __dir__))
 require "rhoella"
