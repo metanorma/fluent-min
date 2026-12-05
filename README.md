@@ -26,10 +26,10 @@ unchanged and falls back to the reference when the extension is absent;
 `RHOELLA_ENGINE=ruby` forces the reference (the vector generator does).
 Build it with `(cd ext/rhoella_native && cargo build --release)`; CI builds
 it and runs the full suite, the arbiter diff and the upstream fixtures on
-the Rust engine. `gem-build.yml` builds the platform gems with the
-oxidize-rb cross-gem matrix and install-smoke-tests each; `release-native.yml`
-pushes the platform gems for a release tag with RubyGems trusted publishing
-(the source gem still ships through `release.yml`).
+the Rust engine. CI also builds the source gem on main and installs it
+once to prove the compile-on-install path. `release.yml` builds the
+platform gems for a release tag with the oxidize-rb cross-gem matrix and
+pushes them with RubyGems trusted publishing, alongside the source gem.
 
 ## Supported syntax (the Fluent subset Metanorma needs)
 

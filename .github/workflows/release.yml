@@ -38,6 +38,11 @@ on:
         default: 'skip'
   repository_dispatch:
     types: [ do-release ]
+  # The native leg: a release tag builds and publishes the platform gems
+  # in this same workflow (the source gem ships through the reusable
+  # rubygems-release leg above).
+  push:
+    tags: ["v*"]
   # The publish leg: when the release PR (head branch `release/v*`) merges,
   # the reusable tags the merge commit and publishes (ci#515). Ordinary PR
   # closes are skipped inside the reusable — no noise on regular merges.
@@ -56,6 +61,9 @@ permissions:
 
 jobs:
   release:
+    # The tag push carries the native leg only; the reusable release
+    # runs from the dispatch and PR-close events.
+    if: github.event_name != 'push'
     uses: metanorma/ci/.github/workflows/rubygems-release.yml@main
     with:
       next_version: ${{ github.event.inputs.next_version }}
@@ -70,3 +78,78 @@ jobs:
       # and rubygems-release.yml falls through to the OIDC/TP flow when the
       # rubygems-api-key secret is absent (metanorma/ci#416).
       pat_token: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+
+  # The native leg: build the platform gems for the tag and push them
+  # with RubyGems trusted publishing. One release workflow, one tag.
+  native-ci-data:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    outputs:
+      result: ${{ steps.fetch.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Assert the ext lock is consistent with the manifests
+        run: cargo metadata --locked --format-version 1 --manifest-path ext/rhoella_native/Cargo.toml > /dev/null
+      - id: fetch
+        uses: oxidize-rb/actions/fetch-ci-data@v1
+        with:
+          supported-ruby-platforms: |
+            exclude: [x64-mingw32]
+          stable-ruby-versions: |
+            only: [3.2, 3.3, 3.4, 4.0]
+
+  native-build:
+    name: Build native gems
+    needs: native-ci-data
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-platform: ${{ fromJSON(needs.native-ci-data.outputs.result).supported-ruby-platforms }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: oxidize-rb/actions/cross-gem@v1.5.0
+        id: cross-gem
+        with:
+          platform: ${{ matrix.ruby-platform }}
+          ruby-versions: "3.2,3.3,3.4,4.0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-gem-${{ matrix.ruby-platform }}
+          path: ${{ steps.cross-gem.outputs.gem-path }}
+          if-no-files-found: error
+
+  native-publish:
+    name: Publish platform gems
+    needs: native-build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: actions/download-artifact@v4
+        with:
+          path: pkg/
+          pattern: cross-gem-*
+          merge-multiple: true
+      - name: Configure RubyGems credentials (trusted publishing)
+        uses: rubygems/configure-rubygems-credentials@main
+      - name: Push platform gems
+        run: |
+          shopt -s nullglob
+          gems=(pkg/*.gem)
+          if [ ${#gems[@]} -eq 0 ]; then
+            echo "no platform gems were built" >&2
+            exit 1
+          fi
+          for gem in "${gems[@]}"; do
+            echo "pushing $gem"
+            gem push "$gem"
+          done
