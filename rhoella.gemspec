@@ -33,7 +33,13 @@ Gem::Specification.new do |spec|
                    "Cargo.toml", "Cargo.lock"]
                  .reject { |file| File.directory?(file) }
                  .reject { |file| file.include?("/target/") || file.start_with?("target/") }
-                 .reject { |file| file =~ /\.(so|dylib|dll|bundle)\Z/ }
+                 # The cross-gem build stages the compiled extension at
+                 # lib/rhoella/rhoella_native.<so|dylib|dll>; keep it in
+                 # platform gems and keep every other binary out.
+                 .reject do |file|
+                   file =~ /\.(so|dylib|dll|bundle)\Z/ &&
+                     file !~ %r{\Alib/rhoella/rhoella_native\.(so|dylib|dll)\Z}
+                 end
   spec.require_paths = ["reference/ruby", "lib"]
 
   # rb-sys drives the extension build (extconf.rb -> create_rust_makefile).
