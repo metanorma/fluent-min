@@ -7,7 +7,9 @@
 # API never breaks. RHOELLA_ENGINE=ruby forces the reference (the
 # conformance-vector generator is the arbiter and does exactly that).
 
+require "fileutils"
 require "json"
+require "tmpdir"
 
 module Rhoella
   module Native
@@ -66,6 +68,38 @@ module Rhoella
       def set_data_dir(path)
         @core_data_dir = path && File.expand_path(path)
         RhoellaNative::Cldr.set_data_dir(path&.to_s) if AVAILABLE
+      end
+
+      # TEMPORARY — revert when the payload runtime serves native file
+      # APIs (tamatebako/tebako#1192). On windows payloads the runtime
+      # interposes file access for Ruby only: the Rust core opens files
+      # with OS APIs that reach the host filesystem, where a package
+      # inside the payload image does not exist, while Ruby reads the
+      # same path through the VFS. This copies the sealed package the
+      # Ruby reference resolved into a host temp dir so the core can read
+      # it, once per source directory per process. Ruby's IO serves the
+      # image's bytes, so the copy is the same sealed artifacts. nil when
+      # the source carries no seal (or cannot be read).
+      def materialize_package(source_dir)
+        return nil unless source_dir
+
+        expanded = File.expand_path(source_dir)
+        @materialized ||= {}
+        return @materialized[expanded] if @materialized.key?(expanded)
+        return nil unless File.file?(File.join(expanded, "manifest.json"))
+
+        copy = Dir.mktmpdir("rhoella-cldr-")
+        FileUtils.copy_entry(expanded, copy)
+        at_exit do
+          begin
+            FileUtils.remove_entry(copy)
+          rescue StandardError
+            nil
+          end
+        end
+        @materialized[expanded] = copy
+      rescue SystemCallError
+        nil
       end
 
       def release
@@ -162,8 +196,11 @@ module Rhoella
       # gem → ENV). Pointed only when a directory resolves and it moved:
       # the core's set_data_dir drops every cache, and an unresolved
       # surface leaves the core to its own ENV arm (or its own error).
+      # A materialized copy (windows payload workaround, above) stands in
+      # for its source.
       def seed(mod)
         dir = mod.resolved_package_dir
+        dir = @materialized[dir] if dir && @materialized&.key?(dir)
         set_data_dir(dir) if dir && dir != @core_data_dir
       end
 
@@ -187,13 +224,39 @@ module Rhoella
 
       # The binding raises a Ruby RuntimeError carrying the core's error
       # kind; re-raise it as the engine's public error class with the
-      # reference's messages for the data-source failures.
+      # reference's messages for the data-source failures. One temporary
+      # recovery: on the windows payload runtime, a core read of a
+      # package the Ruby reference CAN read is materialized to a host
+      # copy and the call retried once (tamatebako/tebako#1192).
       def invoke(mod, name, *args)
-        mod.public_send(name, *args)
-      rescue RuntimeError => e
-        kind = e.message[/\A([A-Za-z]+Error):/, 1]
-        message = e.message.sub(/\A(?:[A-Za-z]+Error: )+/, "")
-        raise(error_class(kind, mod, message), translate(message))
+        retried = false
+        begin
+          mod.public_send(name, *args)
+        rescue RuntimeError => e
+          kind = e.message[/\A([A-Za-z]+Error):/, 1]
+          message = e.message.sub(/\A(?:[A-Za-z]+Error: )+/, "")
+          if !retried && materialize_for?(mod, message) &&
+             (copy = materialize_package(package_for(mod).resolved_package_dir))
+            retried = true
+            set_data_dir(copy)
+            retry
+          end
+          raise(error_class(kind, mod, message), translate(message))
+        end
+      end
+
+      # The Ruby module owning the package behind this bound surface.
+      def package_for(mod)
+        mod.equal?(RhoellaNative::Collation) ? Rhoella::Collation : Rhoella::Cldr
+      end
+
+      # Only the windows payload shape materializes: the core could not
+      # read a package the Ruby reference resolved (tamatebako/tebako#1192).
+      def materialize_for?(mod, message)
+        Gem.win_platform? &&
+          (message.include?("cannot read manifest.json") ||
+           message.include?("no CLDR data available")) &&
+          !package_for(mod).resolved_package_dir.nil?
       end
 
       def error_class(kind, mod, message)
