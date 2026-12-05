@@ -41,7 +41,7 @@ jobs:
         run: ruby tools/run_behavior.rb
       - name: Behavior skip budget
         run: |
-          skips=$(ruby tools/run_behavior.rb | sed -n 's/.*asserts pass, \([0-9]*\) skipped.*/\1/p')
+          skips=$(ruby tools/run_behavior.rb 2>&1 | sed -n 's/.*asserts pass, \([0-9]*\) skipped.*/\1/p')
           echo "behavior skips: ${skips:-unknown}"
           test "${skips:-999}" -le 30
       - name: The sealed CLDR package verifies against its manifest seal
