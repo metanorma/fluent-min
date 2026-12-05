@@ -34,7 +34,7 @@ Gem::Specification.new do |spec|
                  .reject { |file| File.directory?(file) }
                  .reject { |file| file.include?("/target/") || file.start_with?("target/") }
                  .reject { |file| file =~ /\.(so|dylib|dll|bundle)\Z/ }
-  spec.require_paths = ["reference/ruby"]
+  spec.require_paths = ["reference/ruby", "lib"]
 
   # rb-sys drives the extension build (extconf.rb -> create_rust_makefile).
   # Pin the minor: the cross-gem action selects the rb-sys-dock image from
