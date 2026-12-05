@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   ruby:
@@ -38,6 +39,11 @@ jobs:
         run: ruby tools/run_conformance.rb
       - name: Upstream resolution conformance (fluent-rs behavior fixtures)
         run: ruby tools/run_behavior.rb
+      - name: Behavior skip budget
+        run: |
+          skips=$(ruby tools/run_behavior.rb 2>&1 | sed -n 's/.*asserts pass, \([0-9]*\) skipped.*/\1/p')
+          echo "behavior skips: ${skips:-unknown}"
+          test "${skips:-999}" -le 30
       - name: The sealed CLDR package verifies against its manifest seal
         run: ruby tools/verify_cldr.rb
 
@@ -123,6 +129,39 @@ jobs:
         run: |
           gem install rhoella-cldr -v 0.2.4 --no-document
           ruby .github/scripts/test_installed_gem.rb
+
+  # Dispatchable vector refresh: regenerate the expected resolutions from
+  # the Ruby arbiter and open a PR when they drift. Manual by design —
+  # the vectors are a reviewed artifact, not a per-push rewrite.
+  refresh-vectors:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - run: ruby tools/gen_vectors.rb
+      - name: Open the refresh PR when the vectors changed
+        env:
+          GH_TOKEN: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+        run: |
+          if git diff --quiet testsuite/semantics/expected; then
+            echo "vectors already current"
+            exit 0
+          fi
+          branch="chore/refresh-vectors-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add testsuite/semantics/expected
+          git commit -m "Refresh the conformance vectors"
+          git push origin "$branch"
+          printf '%s\n' "Regenerated from the Ruby arbiter by tools/gen_vectors.rb." > /tmp/refresh-body.md
+          gh pr create --title "Refresh the conformance vectors" --body-file /tmp/refresh-body.md
 
   # The Python, Rust and TypeScript ports are first-class sibling
   # libraries (rhoella/rhoella-py, rhoella/rhoella-rs,
