@@ -148,14 +148,19 @@ jobs:
       - name: Open the refresh PR when the vectors changed
         env:
           GH_TOKEN: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+          RHOELLA_CI_EMAIL: ${{ vars.RHOELLA_CI_EMAIL }}
         run: |
           if git diff --quiet testsuite/semantics/expected; then
             echo "vectors already current"
             exit 0
           fi
+          if [ -z "$RHOELLA_CI_EMAIL" ]; then
+            echo "::error::set the RHOELLA_CI_EMAIL repository variable (the rhoella-ci identity); no fabricated bot identity"
+            exit 1
+          fi
           branch="chore/refresh-vectors-${GITHUB_RUN_ID}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "rhoella-ci"
+          git config user.email "$RHOELLA_CI_EMAIL"
           git checkout -b "$branch"
           git add testsuite/semantics/expected
           git commit -m "Refresh the conformance vectors"
