@@ -300,7 +300,7 @@ module Rhoella
   # would route it to keywords on Ruby 3+.
   def self.format(pattern, vars = {}, messages = {}, options = {})
     if Native.active? && native_format_options?(options) && native_format_data?(pattern, vars, messages)
-      return Native.format(pattern, vars, messages)
+      return Native.format(pattern, vars, messages, options.fetch(:locale, "en-US"))
     end
 
     table = messages.transform_values do |value|
@@ -316,7 +316,6 @@ module Rhoella
   # registry and the en-US locale; any other option keeps the Ruby path.
   def self.native_format_options?(options)
     options.keys.all? { |key| %i[locale use_isolating].include?(key) } &&
-      options.fetch(:locale, "en-US") == "en-US" &&
       !options.fetch(:use_isolating, false)
   end
 
