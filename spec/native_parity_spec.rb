@@ -84,6 +84,16 @@ RSpec.describe "the Rust engine binding", if: Rhoella::Native.available? do
     expect(native).to eq(reference)
   end
 
+  it "matches the reference isolation option" do
+    pattern = "Hi, { $name }!"
+    native = Rhoella::Native.format(pattern, { "name" => "X" }, {}, "en-US", use_isolating: true)
+    reference = with_ruby_engine do
+      Rhoella.format(pattern, { "name" => "X" }, {}, use_isolating: true)
+    end
+    expect(native).to eq(reference)
+    expect(native).to include("⁨X⁩")
+  end
+
   def with_ruby_engine
     previous = ENV["RHOELLA_ENGINE"]
     ENV["RHOELLA_ENGINE"] = "ruby"
