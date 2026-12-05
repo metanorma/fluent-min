@@ -1,0 +1,92 @@
+name: release-native
+
+# Platform gems for a release tag (the parsanol-ruby release pattern):
+# build every supported Ruby platform with the cross-gem matrix, then
+# push the platform gems with RubyGems trusted publishing. The source
+# gem is published by release.yml (the metanorma/ci rubygems leg); this
+# workflow only adds the native platforms, so a tag must already exist.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# One release at a time: a duplicate queues behind an in-flight publish
+# instead of racing it.
+concurrency:
+  group: release-native
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ci-data:
+    runs-on: ubuntu-22.04
+    outputs:
+      result: ${{ steps.fetch.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Assert the ext lock is consistent with the manifests
+        run: cargo metadata --locked --format-version 1 --manifest-path ext/rhoella_native/Cargo.toml > /dev/null
+      - id: fetch
+        uses: oxidize-rb/actions/fetch-ci-data@v1
+        with:
+          supported-ruby-platforms: |
+            exclude: [x64-mingw32]
+          stable-ruby-versions: |
+            only: [3.2, 3.3, 3.4, 4.0]
+
+  build:
+    name: Build native gems
+    needs: ci-data
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-platform: ${{ fromJSON(needs.ci-data.outputs.result).supported-ruby-platforms }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: oxidize-rb/actions/cross-gem@v1.5.0
+        id: cross-gem
+        with:
+          platform: ${{ matrix.ruby-platform }}
+          ruby-versions: "3.2,3.3,3.4,4.0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-gem-${{ matrix.ruby-platform }}
+          path: ${{ steps.cross-gem.outputs.gem-path }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish platform gems
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - uses: actions/download-artifact@v4
+        with:
+          path: pkg/
+          pattern: cross-gem-*
+          merge-multiple: true
+      - name: Configure RubyGems credentials (trusted publishing)
+        uses: rubygems/configure-rubygems-credentials@main
+      - name: Push platform gems
+        run: |
+          shopt -s nullglob
+          gems=(pkg/*.gem)
+          if [ ${#gems[@]} -eq 0 ]; then
+            echo "no platform gems were built" >&2
+            exit 1
+          fi
+          for gem in "${gems[@]}"; do
+            echo "pushing $gem"
+            gem push "$gem"
+          done

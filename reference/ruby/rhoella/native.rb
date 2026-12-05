@@ -12,8 +12,15 @@ require "json"
 module Rhoella
   module Native
     AVAILABLE = begin
-      require_relative "../../../lib/rhoella_native/rhoella_native_ext"
-      true
+      # The installed extension (rb-sys makefile target) first, then the
+      # dev build in lib/rhoella_native.
+      begin
+        require "rhoella/rhoella_native"
+        true
+      rescue LoadError
+        require_relative "../../../lib/rhoella_native/rhoella_native_ext"
+        true
+      end
     rescue LoadError
       begin
         require "rhoella_native/rhoella_native_ext"
